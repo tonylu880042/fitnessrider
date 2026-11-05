@@ -2397,4 +2397,12 @@ final class FitnessRiderTests: XCTestCase {
         XCTAssertEqual(stopStep.commands, [Rider3DCommandSpec(command: "stop")])
         XCTAssertNil(rider3DCommandOnHudExit(hasStoppedOnHost: stopStep.state.hasStoppedOnHost))
     }
+
+    func testIntensityBarHeightFraction() {
+        XCTAssertEqual(intensityBarHeightFraction(1), 0.2, accuracy: 0.0001)
+        XCTAssertEqual(intensityBarHeightFraction(3), 0.6, accuracy: 0.0001)
+        XCTAssertEqual(intensityBarHeightFraction(5), 1.0, accuracy: 0.0001)
+        XCTAssertEqual(intensityBarHeightFraction(0), 0.2, accuracy: 0.0001)
+        XCTAssertEqual(intensityBarHeightFraction(9), 1.0, accuracy: 0.0001)
+    }
 }

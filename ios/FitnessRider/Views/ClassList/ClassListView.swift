@@ -295,7 +295,7 @@ public struct ClassListView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 6) {
-                    SegmentProgressBar(segments: workoutClass.segments, height: 10)
+                    SegmentProgressBar(segments: workoutClass.segments, height: 32)
 
                     Text("\(workoutClass.segments.count) 首曲目段落・共 \(workoutClass.segments.reduce(0) { $0 + $1.cues.count }) 個動作節點")
                         .font(.system(size: 12))

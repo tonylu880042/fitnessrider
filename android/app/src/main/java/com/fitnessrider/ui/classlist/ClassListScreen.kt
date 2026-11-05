@@ -506,7 +506,7 @@ private fun ClassCard(
             Spacer(modifier = Modifier.width(16.dp))
 
             Column(modifier = Modifier.weight(1f)) {
-                SegmentProgressBar(segments = workoutClass.segments, height = 10.dp)
+                SegmentProgressBar(segments = workoutClass.segments, height = 32.dp)
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = "${workoutClass.segments.size} 首曲目・共 ${workoutClass.segments.sumOf { it.cues.size }} 個動作點",

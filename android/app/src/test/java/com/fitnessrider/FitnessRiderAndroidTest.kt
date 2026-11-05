@@ -2675,4 +2675,13 @@ class FitnessRiderAndroidTest {
         assertEquals(listOf(Rider3DCommandSpec(command = "stop")), stopCmds)
         assertNull(rider3DCommandOnHudExit(stoppedState.hasStoppedOnHost))
     }
+
+    @Test
+    fun testIntensityBarHeightFraction() {
+        assertEquals(0.2f, com.fitnessrider.ui.components.intensityBarHeightFraction(1), 0.0001f)
+        assertEquals(0.6f, com.fitnessrider.ui.components.intensityBarHeightFraction(3), 0.0001f)
+        assertEquals(1.0f, com.fitnessrider.ui.components.intensityBarHeightFraction(5), 0.0001f)
+        assertEquals(0.2f, com.fitnessrider.ui.components.intensityBarHeightFraction(0), 0.0001f)
+        assertEquals(1.0f, com.fitnessrider.ui.components.intensityBarHeightFraction(9), 0.0001f)
+    }
 }
