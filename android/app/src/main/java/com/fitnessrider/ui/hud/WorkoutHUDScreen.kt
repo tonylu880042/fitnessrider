@@ -1258,7 +1258,10 @@ fun WorkoutHUDScreen(
                                 },
                                 colors = SwitchDefaults.colors(
                                     checkedTrackColor = TopBarGreenDark,
-                                    checkedThumbColor = Color.White
+                                    checkedThumbColor = Color.White,
+                                    uncheckedTrackColor = TextMuted,
+                                    uncheckedThumbColor = Color.White,
+                                    uncheckedBorderColor = TextSecondary
                                 )
                             )
                         }
