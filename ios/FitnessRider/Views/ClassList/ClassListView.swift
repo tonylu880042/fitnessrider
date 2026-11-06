@@ -1,6 +1,13 @@
 import SwiftUI
 
+private struct Rider3DStuckPrompt: Identifiable {
+    let id = UUID()
+    let pendingClass: WorkoutClass?
+}
+
 public struct ClassListView: View {
+    private static var hasCheckedRider3DHostThisLaunch = false
+
     @State private var classes: [WorkoutClass] = []
     @State private var selectedClassForEdit: WorkoutClass?
     @State private var selectedClassForHUD: WorkoutClass?
@@ -14,6 +21,10 @@ public struct ClassListView: View {
     @State private var isEnteringTraining: Bool = false
     @State private var rider3dErrorMessage: String?
     @State private var rider3dFailedStep: String?
+    @State private var stuckPrompt: Rider3DStuckPrompt?
+    @State private var isExitingStuckHost: Bool = false
+    @State private var stuckExitFailed: Bool = false
+    @State private var classToLoadAfterStuckExit: WorkoutClass?
     @State private var isShowingNewClassSheet: Bool = false
     @State private var isShowingSettingsSheet: Bool = false
     @State private var shareURL: URL?
@@ -128,6 +139,7 @@ public struct ClassListView: View {
             .onAppear {
                 loadClasses()
                 TrackDurationRepair.shared.start(segments: classes.flatMap { $0.segments })
+                checkRider3DHostOnLaunch()
             }
             .onChange(of: trackRepair.persistedCount) { _ in
                 loadClasses()
@@ -137,6 +149,14 @@ public struct ClassListView: View {
             }
             .fullScreenCover(item: $selectedClassForHUD, onDismiss: { loadClasses() }) { workoutClass in
                 WorkoutHUDView(workoutClass: workoutClass, connectRider3D: connectRider3DForHUD)
+            }
+            .sheet(item: $stuckPrompt, onDismiss: {
+                if let pending = classToLoadAfterStuckExit {
+                    classToLoadAfterStuckExit = nil
+                    loadRider3DScenes(for: pending)
+                }
+            }) { prompt in
+                rider3DStuckHostSheet(for: prompt)
             }
             .sheet(item: $pendingClassFor3D) { targetClass in
                 rider3DSceneSelectionSheet(for: targetClass)
@@ -271,7 +291,14 @@ public struct ClassListView: View {
                         hostInput: settings.rider3dHost
                     ) {
                     case .pickScene:
-                        loadRider3DScenes(for: workoutClass)
+                        Task {
+                            if await isRider3DHostStuckNow() {
+                                stuckExitFailed = false
+                                stuckPrompt = Rider3DStuckPrompt(pendingClass: workoutClass)
+                            } else {
+                                loadRider3DScenes(for: workoutClass)
+                            }
+                        }
                     case .needsHost:
                         classNeedingRider3DHost = workoutClass
                         isShowingRider3DHostAlert = true
@@ -333,6 +360,89 @@ public struct ClassListView: View {
 
     private func loadClasses() {
         self.classes = ClassRepository.shared.fetchAllClasses()
+    }
+
+    private func isRider3DHostStuckNow() async -> Bool {
+        let res = await Rider3DClient.fetchStage(hostInput: AppSettings.shared.rider3dHost, timeoutSeconds: 1.5)
+        guard let status = res.data?.status else { return false }
+        return isRider3DHostStuck(status)
+    }
+
+    private func checkRider3DHostOnLaunch() {
+        let settings = AppSettings.shared
+        guard !Self.hasCheckedRider3DHostThisLaunch,
+              isRider3DActive(
+                isRider3DApp: AppVariant.isRider3D,
+                isEnabled: settings.isRider3DEnabled,
+                hostInput: settings.rider3dHost
+              ) else { return }
+        Self.hasCheckedRider3DHostThisLaunch = true
+        Task {
+            if await isRider3DHostStuckNow() {
+                stuckExitFailed = false
+                stuckPrompt = Rider3DStuckPrompt(pendingClass: nil)
+            }
+        }
+    }
+
+    private func exitStuckRider3DHost(for prompt: Rider3DStuckPrompt) {
+        isExitingStuckHost = true
+        stuckExitFailed = false
+        let host = AppSettings.shared.rider3dHost
+        Task {
+            let ended = await Rider3DClient.endClassOnHost(hostInput: host)
+            isExitingStuckHost = false
+            if ended {
+                classToLoadAfterStuckExit = prompt.pendingClass
+                stuckPrompt = nil
+            } else {
+                stuckExitFailed = true
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func rider3DStuckHostSheet(for prompt: Rider3DStuckPrompt) -> some View {
+        VStack(spacing: 16) {
+            Text("3D 主機上一堂課還沒結束")
+                .font(.system(size: 18, weight: .bold))
+                .foregroundColor(FitnessRiderTheme.textPrimary)
+            Text("3D 主機仍在執行上一堂課的場景（可能是 App 中途關閉）。要結束它嗎？")
+                .foregroundColor(FitnessRiderTheme.textPrimary)
+                .multilineTextAlignment(.center)
+            if stuckExitFailed {
+                Text("無法結束 3D 主機上的課，請在電腦上關閉場景")
+                    .foregroundColor(FitnessRiderTheme.accentRed)
+                    .multilineTextAlignment(.center)
+            }
+            HStack(spacing: 12) {
+                Button {
+                    stuckPrompt = nil
+                } label: {
+                    Text("先不要")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundColor(FitnessRiderTheme.textSecondary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                }
+                .disabled(isExitingStuckHost)
+                Button {
+                    exitStuckRider3DHost(for: prompt)
+                } label: {
+                    Text("結束")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(FitnessRiderTheme.topBarGreen)
+                        .cornerRadius(8)
+                }
+                .disabled(isExitingStuckHost)
+            }
+        }
+        .padding(24)
+        .presentationDetents([.height(280)])
+        .interactiveDismissDisabled(isExitingStuckHost)
     }
 
     private func loadRider3DScenes(for workoutClass: WorkoutClass) {

@@ -33,6 +33,8 @@ import com.fitnessrider.model.Rider3DClient
 import com.fitnessrider.model.Rider3DScene
 import com.fitnessrider.model.WorkoutClass
 import com.fitnessrider.model.Rider3DStartAction
+import com.fitnessrider.model.isRider3DActive
+import com.fitnessrider.model.isRider3DHostStuck
 import com.fitnessrider.model.rider3DStartAction
 import com.fitnessrider.model.selectInitialRider3DSceneId
 import com.fitnessrider.theme.*
@@ -40,6 +42,10 @@ import com.fitnessrider.ui.components.SegmentProgressBar
 import com.fitnessrider.ui.components.TopNavBar
 import com.fitnessrider.util.VersionLifecycleManager
 import kotlinx.coroutines.launch
+
+private var hasCheckedRider3DHostThisLaunch = false
+
+private data class Rider3DStuckPrompt(val pendingClass: WorkoutClass?)
 
 @Composable
 fun ClassListScreen(
@@ -66,6 +72,16 @@ fun ClassListScreen(
     var isEnteringTraining by remember { mutableStateOf(false) }
     var rider3dErrorMessage by remember { mutableStateOf<String?>(null) }
     var rider3dFailedStep by remember { mutableStateOf<String?>(null) }
+
+    var stuckPrompt by remember { mutableStateOf<Rider3DStuckPrompt?>(null) }
+    var isExitingStuckHost by remember { mutableStateOf(false) }
+    var stuckExitFailed by remember { mutableStateOf(false) }
+
+    suspend fun isRider3DHostStuckNow(): Boolean {
+        val res = Rider3DClient.fetchStage(settings.rider3dHost, timeoutMs = 1500)
+        val status = res.data?.status ?: return false
+        return isRider3DHostStuck(status)
+    }
 
     fun loadRider3DScenesForClass(workoutClass: WorkoutClass) {
         pendingClassFor3D = workoutClass
@@ -109,6 +125,18 @@ fun ClassListScreen(
             } else {
                 rider3dFailedStep = "enter"
                 rider3dErrorMessage = res.errorMessage ?: "無法連線至 3D 主機啟動訓練"
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (!hasCheckedRider3DHostThisLaunch &&
+            isRider3DActive(AppVariant.isRider3D, settings.isRider3DEnabled, settings.rider3dHost)
+        ) {
+            hasCheckedRider3DHostThisLaunch = true
+            if (isRider3DHostStuckNow()) {
+                stuckExitFailed = false
+                stuckPrompt = Rider3DStuckPrompt(null)
             }
         }
     }
@@ -249,7 +277,14 @@ fun ClassListScreen(
                         workoutClass = workoutClass,
                         onPlayClick = {
                             when (rider3DStartAction(AppVariant.isRider3D, settings.isRider3DEnabled, settings.rider3dHost)) {
-                                Rider3DStartAction.PickScene -> loadRider3DScenesForClass(workoutClass)
+                                Rider3DStartAction.PickScene -> coroutineScope.launch {
+                                    if (isRider3DHostStuckNow()) {
+                                        stuckExitFailed = false
+                                        stuckPrompt = Rider3DStuckPrompt(workoutClass)
+                                    } else {
+                                        loadRider3DScenesForClass(workoutClass)
+                                    }
+                                }
                                 Rider3DStartAction.NeedsHost -> classNeedingRider3DHost = workoutClass
                                 Rider3DStartAction.PlainStart -> onClassClick(workoutClass, false)
                             }
@@ -260,6 +295,64 @@ fun ClassListScreen(
                     )
                 }
             }
+        }
+
+        stuckPrompt?.let { prompt ->
+            AlertDialog(
+                onDismissRequest = { if (!isExitingStuckHost) stuckPrompt = null },
+                title = {
+                    Text(
+                        text = "3D 主機上一堂課還沒結束",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp,
+                        color = TextPrimary
+                    )
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "3D 主機仍在執行上一堂課的場景（可能是 App 中途關閉）。要結束它嗎？",
+                            color = TextPrimary
+                        )
+                        if (stuckExitFailed) {
+                            Text(
+                                text = "無法結束 3D 主機上的課，請在電腦上關閉場景",
+                                color = AccentRed
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        enabled = !isExitingStuckHost,
+                        onClick = {
+                            isExitingStuckHost = true
+                            stuckExitFailed = false
+                            coroutineScope.launch {
+                                val ended = Rider3DClient.endClassOnHost(settings.rider3dHost)
+                                isExitingStuckHost = false
+                                if (ended) {
+                                    stuckPrompt = null
+                                    prompt.pendingClass?.let { loadRider3DScenesForClass(it) }
+                                } else {
+                                    stuckExitFailed = true
+                                }
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = TopBarGreen)
+                    ) {
+                        Text("結束", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        enabled = !isExitingStuckHost,
+                        onClick = { stuckPrompt = null }
+                    ) {
+                        Text("先不要", color = TextSecondary, fontWeight = FontWeight.Bold)
+                    }
+                }
+            )
         }
 
         classNeedingRider3DHost?.let { targetClass ->

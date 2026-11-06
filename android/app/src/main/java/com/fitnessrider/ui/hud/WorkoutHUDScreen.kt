@@ -1318,7 +1318,7 @@ fun WorkoutHUDScreen(
                                 if (exitCmd != null) {
                                     val host = settings.rider3dHost
                                     CoroutineScope(Dispatchers.IO).launch {
-                                        Rider3DClient.updateWorkoutInfo(host, Rider3DCommandSpec(command = exitCmd), timeoutMs = 1500)
+                                        Rider3DClient.endClassOnHost(host)
                                     }
                                 }
                             }

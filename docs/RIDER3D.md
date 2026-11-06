@@ -72,6 +72,32 @@
     非空但無效「主機位址格式不正確（例如 192.168.0.115:8000）」；位址有效或開關關閉時不顯示。顏色用既有 token。
   - 只影響 3D 版；教練版（`isRider3D == false`）行為完全不變。
   - 測試（雙端同名）：`rider3DStartAction` 的四種組合——非 3D 版、3D 版開關關、開關開＋空白、開關開＋無效字串、開關開＋有效位址。
+- **D2.2 App 中途關閉後，3D 主機上的課要能結束**（2026-11-06 實機踩到，雙端）：
+  App 在課堂中被關掉（當機、沒電、系統回收、覆蓋安裝）就送不出 `exit`，主機停在 `start`、PC 繼續跑場景，
+  重開 App 回到課表清單後沒有任何辦法結束它。
+  - 雙端同名純函式 `isRider3DHostStuck(status)`：`waitUnity`／`prepare`／`start` → true；
+    `""`、`result`、其他 → false。**`result` 不算**：正常上完課 HUD 送 `stop` 後刻意留著結果頁給學員看，離開 HUD 不送 `exit`。
+  - 檢查時機（都只在 3D 版、開關開、主機位址有效時）：
+    1. App 啟動後第一次出現課表清單時查一次 `GetUGymBikeStage`（每次啟動只查一次，從 HUD 回來不再查）。
+    2. 按「上課開騎」走選場景流程時，載入場景清單前先查一次。
+  - 卡住時跳對話框：標題「3D 主機上一堂課還沒結束」，內文「3D 主機仍在執行上一堂課的場景（可能是 App 中途關閉）。要結束它嗎？」，
+    按鈕「結束」與「先不要」。「結束」送 `{"command":"exit"}`（沿用 `Rider3DClient.updateWorkoutInfo`）；
+    成功時若是時機 2 就接著照常載入場景清單，時機 1 就關閉對話框。失敗時對話框內顯示「無法結束 3D 主機上的課，請在電腦上關閉場景」（`AccentRed`）。
+    「先不要」：時機 1 關閉對話框；時機 2 不開課。
+  - 查詢失敗、逾時（1.5 秒）、離線一律當作沒卡住、不提示，不能擋住開課（「離線不鎖」原則）。
+  - 只影響 3D 版；教練版行為不變。
+  - 測試（雙端同名）：`isRider3DHostStuck` 對 `""`、`waitUnity`、`prepare`、`start`、`result`、未知字串。
+  - **結束課程一律「先 `stop`、再 `exit`」**（2026-11-06 實機確認，Tony 定案）：主機在 `start` 時單送 `exit` 回 ErrCode 0，
+    但 Unity 沒被關掉，它每秒送的 `Duration` MQTT 又把主機狀態改回 `start`，PC 場景繼續跑；先送 `stop` 隔約 1 秒再送 `exit` 才會真的關掉。
+    - 雙端 `Rider3DClient` 加 `endClassOnHost(host)`：送 `stop`（逾時 1.5 秒，失敗也繼續）→ 等 1 秒 → 送 `exit`（逾時 1.5 秒）→ 等 2 秒 →
+      `fetchStage` 確認。成功與否由雙端同名純函式 `rider3DEndClassSucceeded(exitAcked, statusAfter)` 判斷：
+      `exit` 沒回 ErrCode 0 → 失敗；之後查得到狀態且 `isRider3DHostStuck` 為 true → 失敗；查不到狀態（逾時／離線）→ 當作成功。
+    - D2.2 對話框的「結束」改呼叫它，進行中按鈕 disable；失敗顯示既有的紅字訊息。
+    - HUD 中途「結束課堂」（`rider3DCommandOnHudExit` 不為 null 時）也改呼叫它，維持現有的背景執行方式
+      （Android `CoroutineScope(Dispatchers.IO)`、iOS `Task.detached`），不等結果、不擋離開 HUD。正常上完課（已送 `stop`）離開 HUD 仍然什麼都不送。
+    - 測試：`rider3DEndClassSucceeded` 的 exit 失敗、exit 成功＋`start`／`prepare`／`waitUnity`、exit 成功＋`""`／`result`、exit 成功＋查不到（null）。
+  - **實機驗證**：2026-11-06 主機正停在 `start`（覆蓋安裝把 App 關掉造成），保留這個狀態當測試案例，不要手動送 `exit`。
+    已用此狀態確認單送 `exit` 關不掉、`stop`→`exit` 關得掉。
 - **D3 3D 視角面板：RPM 視圖＋列隊**（2026-11-04 Tony 定案，D2 之後）：
   - HUD 頂端列（3D 狀態文字旁）加一顆「3D 視角」鍵，只在 3D 版、本堂有連 3D、且本堂已在主機開跑（送出 `start`）、尚未 `stop` 時可按，其餘時間 disable 不隱藏。
     按下開一個浮在 HUD 上的面板（點外面關閉），音樂與課程照常進行。**不加任何手勢**：

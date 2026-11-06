@@ -450,14 +450,10 @@ public struct WorkoutHUDView: View {
             .alert("退出課堂確認", isPresented: $isShowingExitAlert) {
                 Button("繼續騎乘", role: .cancel) {}
                 Button("結束課堂", role: .destructive) {
-                    if rider3dEnabledInHud, let exitCmd = rider3DCommandOnHudExit(hasStoppedOnHost: rider3dSyncState.hasStoppedOnHost) {
+                    if rider3dEnabledInHud, rider3DCommandOnHudExit(hasStoppedOnHost: rider3dSyncState.hasStoppedOnHost) != nil {
                         let host = AppSettings.shared.rider3dHost
                         Task.detached {
-                            _ = await Rider3DClient.updateWorkoutInfo(
-                                hostInput: host,
-                                spec: Rider3DCommandSpec(command: exitCmd),
-                                timeoutSeconds: 1.5
-                            )
+                            _ = await Rider3DClient.endClassOnHost(hostInput: host)
                         }
                     }
                     audioManager.pause()

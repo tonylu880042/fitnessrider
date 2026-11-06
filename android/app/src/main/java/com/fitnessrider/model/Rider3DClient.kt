@@ -1,6 +1,7 @@
 package com.fitnessrider.model
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -97,6 +98,12 @@ fun rider3DStartAction(isRider3DApp: Boolean, isEnabled: Boolean, hostInput: Str
     normalizedRider3DBaseUrl(hostInput) != null -> Rider3DStartAction.PickScene
     else -> Rider3DStartAction.NeedsHost
 }
+
+fun isRider3DHostStuck(status: String): Boolean =
+    status == "waitUnity" || status == "prepare" || status == "start"
+
+fun rider3DEndClassSucceeded(exitAcked: Boolean, statusAfter: String?): Boolean =
+    exitAcked && (statusAfter == null || !isRider3DHostStuck(statusAfter))
 
 fun rider3DStageUrl(hostInput: String): String? {
     val base = normalizedRider3DBaseUrl(hostInput) ?: return null
@@ -433,6 +440,15 @@ object Rider3DClient {
         val rawResult = httpGet(urlString, timeoutMs)
         val body = rawResult.data ?: return Rider3DCallResult(errorMessage = rawResult.errorMessage)
         return parseRider3DAckResponse(body)
+    }
+
+    suspend fun endClassOnHost(hostInput: String): Boolean {
+        updateWorkoutInfo(hostInput, Rider3DCommandSpec(command = "stop"), timeoutMs = 1500)
+        delay(1000)
+        val exitAcked = updateWorkoutInfo(hostInput, Rider3DCommandSpec(command = "exit"), timeoutMs = 1500).isSuccess
+        delay(2000)
+        val statusAfter = fetchStage(hostInput, timeoutMs = 1500).data?.status
+        return rider3DEndClassSucceeded(exitAcked, statusAfter)
     }
 
     internal suspend fun httpGet(urlString: String, timeoutMs: Int): Rider3DCallResult<String> =

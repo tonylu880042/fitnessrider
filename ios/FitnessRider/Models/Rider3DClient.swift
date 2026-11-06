@@ -151,6 +151,16 @@ public func rider3DStartAction(isRider3DApp: Bool, isEnabled: Bool, hostInput: S
     return normalizedRider3DBaseUrl(hostInput) != nil ? .pickScene : .needsHost
 }
 
+public func isRider3DHostStuck(_ status: String) -> Bool {
+    status == "waitUnity" || status == "prepare" || status == "start"
+}
+
+public func rider3DEndClassSucceeded(exitAcked: Bool, statusAfter: String?) -> Bool {
+    guard exitAcked else { return false }
+    guard let statusAfter else { return true }
+    return !isRider3DHostStuck(statusAfter)
+}
+
 public func rider3DStageUrl(_ hostInput: String) -> String? {
     guard let base = normalizedRider3DBaseUrl(hostInput) else { return nil }
     return "\(base)/api/v1/fitnessrider3d/GetUGymBikeStage"
@@ -533,6 +543,15 @@ public enum Rider3DClient {
             return Rider3DCallResult(errorMessage: rawResult.errorMessage)
         }
         return parseRider3DAckResponse(body)
+    }
+
+    public static func endClassOnHost(hostInput: String) async -> Bool {
+        _ = await updateWorkoutInfo(hostInput: hostInput, spec: Rider3DCommandSpec(command: "stop"), timeoutSeconds: 1.5)
+        try? await Task.sleep(nanoseconds: 1_000_000_000)
+        let exitAcked = await updateWorkoutInfo(hostInput: hostInput, spec: Rider3DCommandSpec(command: "exit"), timeoutSeconds: 1.5).isSuccess
+        try? await Task.sleep(nanoseconds: 2_000_000_000)
+        let statusAfter = await fetchStage(hostInput: hostInput, timeoutSeconds: 1.5).data?.status
+        return rider3DEndClassSucceeded(exitAcked: exitAcked, statusAfter: statusAfter)
     }
 
     static func httpGet(urlString: String, timeoutSeconds: TimeInterval) async -> Rider3DCallResult<String> {

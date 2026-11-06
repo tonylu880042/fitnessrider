@@ -2189,6 +2189,26 @@ final class FitnessRiderTests: XCTestCase {
         XCTAssertEqual(rider3DStartAction(isRider3DApp: true, isEnabled: true, hostInput: "192.168.0.115:8000"), .pickScene)
     }
 
+    func testIsRider3DHostStuck() {
+        XCTAssertTrue(isRider3DHostStuck("waitUnity"))
+        XCTAssertTrue(isRider3DHostStuck("prepare"))
+        XCTAssertTrue(isRider3DHostStuck("start"))
+        XCTAssertFalse(isRider3DHostStuck(""))
+        XCTAssertFalse(isRider3DHostStuck("result"))
+        XCTAssertFalse(isRider3DHostStuck("unknown"))
+    }
+
+    func testRider3DEndClassSucceeded() {
+        XCTAssertFalse(rider3DEndClassSucceeded(exitAcked: false, statusAfter: nil))
+        XCTAssertFalse(rider3DEndClassSucceeded(exitAcked: false, statusAfter: ""))
+        XCTAssertFalse(rider3DEndClassSucceeded(exitAcked: true, statusAfter: "start"))
+        XCTAssertFalse(rider3DEndClassSucceeded(exitAcked: true, statusAfter: "prepare"))
+        XCTAssertFalse(rider3DEndClassSucceeded(exitAcked: true, statusAfter: "waitUnity"))
+        XCTAssertTrue(rider3DEndClassSucceeded(exitAcked: true, statusAfter: ""))
+        XCTAssertTrue(rider3DEndClassSucceeded(exitAcked: true, statusAfter: "result"))
+        XCTAssertTrue(rider3DEndClassSucceeded(exitAcked: true, statusAfter: nil))
+    }
+
     func testRider3DStageUrlAndParseResponse() {
         XCTAssertEqual(
             rider3DStageUrl("192.168.0.115"),

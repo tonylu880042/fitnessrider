@@ -2465,6 +2465,28 @@ class FitnessRiderAndroidTest {
     }
 
     @Test
+    fun testIsRider3DHostStuck() {
+        assertTrue(isRider3DHostStuck("waitUnity"))
+        assertTrue(isRider3DHostStuck("prepare"))
+        assertTrue(isRider3DHostStuck("start"))
+        assertFalse(isRider3DHostStuck(""))
+        assertFalse(isRider3DHostStuck("result"))
+        assertFalse(isRider3DHostStuck("unknown"))
+    }
+
+    @Test
+    fun testRider3DEndClassSucceeded() {
+        assertFalse(rider3DEndClassSucceeded(false, null))
+        assertFalse(rider3DEndClassSucceeded(false, ""))
+        assertFalse(rider3DEndClassSucceeded(true, "start"))
+        assertFalse(rider3DEndClassSucceeded(true, "prepare"))
+        assertFalse(rider3DEndClassSucceeded(true, "waitUnity"))
+        assertTrue(rider3DEndClassSucceeded(true, ""))
+        assertTrue(rider3DEndClassSucceeded(true, "result"))
+        assertTrue(rider3DEndClassSucceeded(true, null))
+    }
+
+    @Test
     fun testRider3DStageUrlAndParseResponse() {
         assertEquals(
             "http://192.168.0.115:8000/api/v1/fitnessrider3d/GetUGymBikeStage",
