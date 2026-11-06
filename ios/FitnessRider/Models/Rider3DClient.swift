@@ -155,6 +155,10 @@ public func isRider3DHostStuck(_ status: String) -> Bool {
     status == "waitUnity" || status == "prepare" || status == "start"
 }
 
+public func isRider3DSceneReady(_ status: String) -> Bool {
+    status == "prepare" || status == "start"
+}
+
 public func rider3DEndClassSucceeded(exitAcked: Bool, statusAfter: String?) -> Bool {
     guard exitAcked else { return false }
     guard let statusAfter else { return true }

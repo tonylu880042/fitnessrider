@@ -2198,6 +2198,14 @@ final class FitnessRiderTests: XCTestCase {
         XCTAssertFalse(isRider3DHostStuck("unknown"))
     }
 
+    func testIsRider3DSceneReady() {
+        XCTAssertFalse(isRider3DSceneReady(""))
+        XCTAssertFalse(isRider3DSceneReady("waitUnity"))
+        XCTAssertTrue(isRider3DSceneReady("prepare"))
+        XCTAssertTrue(isRider3DSceneReady("start"))
+        XCTAssertFalse(isRider3DSceneReady("result"))
+    }
+
     func testRider3DEndClassSucceeded() {
         XCTAssertFalse(rider3DEndClassSucceeded(exitAcked: false, statusAfter: nil))
         XCTAssertFalse(rider3DEndClassSucceeded(exitAcked: false, statusAfter: ""))

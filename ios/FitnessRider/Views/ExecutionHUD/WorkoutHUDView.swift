@@ -86,6 +86,8 @@ public struct WorkoutHUDView: View {
     @State private var rider3dSyncState = Rider3DSyncState()
     @State private var rider3dHostStatus: String = "waitUnity"
     @State private var rider3dStatusLabel: String?
+    @State private var rider3dSceneReady: Bool = false
+    @State private var hasStartedClass: Bool = false
     @State private var rider3dRpmViewOn: Bool = false
     @State private var isShowingRider3DViewPanel: Bool = false
     @FocusState private var isPlaylistSearchFocused: Bool
@@ -123,6 +125,52 @@ public struct WorkoutHUDView: View {
                 rider3dStatusLabel = "3D 連線異常"
             }
         }
+    }
+
+    private func rider3dStartCard(scale: CGFloat) -> some View {
+        VStack(spacing: 12 * scale) {
+            if rider3dSceneReady {
+                Text("3D 場景已就緒")
+                    .font(.system(size: 24 * scale, weight: .bold))
+                    .foregroundColor(FitnessRiderTheme.textPrimary)
+                    .lineLimit(1)
+                Button {
+                    audioManager.play()
+                } label: {
+                    Text("開始上課")
+                        .font(.system(size: 24 * scale, weight: .bold))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, minHeight: 64 * scale)
+                        .background(FitnessRiderTheme.topBarGreenDark)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                }
+            } else {
+                ProgressView()
+                    .progressViewStyle(.circular)
+                    .tint(FitnessRiderTheme.topBarGreenDark)
+                    .scaleEffect(1.5 * scale)
+                    .frame(height: 40 * scale)
+                Text("3D 場景載入中…")
+                    .font(.system(size: 24 * scale, weight: .bold))
+                    .foregroundColor(FitnessRiderTheme.textPrimary)
+                    .lineLimit(1)
+                Button {
+                    audioManager.play()
+                } label: {
+                    Text("不等 3D，直接開始")
+                        .font(.system(size: 16 * scale))
+                        .foregroundColor(FitnessRiderTheme.textSecondary)
+                        .lineLimit(1)
+                        .padding(.vertical, 8 * scale)
+                }
+            }
+        }
+        .padding(24 * scale)
+        .frame(width: 420 * scale)
+        .background(FitnessRiderTheme.cardBackground)
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(FitnessRiderTheme.cardBorder, lineWidth: 1))
     }
 
     private var rider3dViewPanel: some View {
@@ -241,11 +289,13 @@ public struct WorkoutHUDView: View {
             let stageRes = await Rider3DClient.fetchStage(hostInput: host, timeoutSeconds: 1.5)
             if stageRes.isSuccess, let stage = stageRes.data {
                 rider3dHostStatus = stage.status
+                rider3dSceneReady = isRider3DSceneReady(stage.status)
                 if !rider3dSyncState.hasStartedOnHost {
                     rider3dStatusLabel = (stage.status == "prepare" || stage.status == "start") ? "3D 準備完成" : "3D 啟動中"
                 }
                 syncRider3DNow()
             } else {
+                rider3dSceneReady = false
                 rider3dStatusLabel = "3D 連線異常"
             }
             try? await Task.sleep(nanoseconds: 1_000_000_000)
@@ -415,14 +465,16 @@ public struct WorkoutHUDView: View {
                 let entrySignal = AVAudioSession.sharedInstance().isOtherAudioPlaying
                 audioManager.loadClass(workoutClass)
                 let startsStreaming = audioManager.currentSegment.map(isStreamingSegment) ?? false
-                if shouldAutoStartOnHudEntry(
-                    isStreamingSegment: startsStreaming,
-                    followEnabled: AppSettings.shared.followStreamingPlayback,
-                    isOtherAudioPlaying: entrySignal
-                ) {
-                    audioManager.play()
-                } else {
-                    awaitingStreamingStart = true
+                if !rider3dEnabledInHud {
+                    if shouldAutoStartOnHudEntry(
+                        isStreamingSegment: startsStreaming,
+                        followEnabled: AppSettings.shared.followStreamingPlayback,
+                        isOtherAudioPlaying: entrySignal
+                    ) {
+                        audioManager.play()
+                    } else {
+                        awaitingStreamingStart = true
+                    }
                 }
                 TrackDurationRepair.shared.start(segments: liveClass.segments)
             }
@@ -436,9 +488,18 @@ public struct WorkoutHUDView: View {
             .task {
                 await pollRider3DStageIfNeeded()
             }
-            .onChange(of: audioManager.isPlaying) { _ in syncRider3DNow() }
+            .onChange(of: audioManager.isPlaying) { playing in
+                if playing { hasStartedClass = true }
+                syncRider3DNow()
+            }
             .onChange(of: audioManager.currentSegmentIndex) { _ in syncRider3DNow() }
             .onChange(of: audioManager.currentOffsetSeconds) { _ in syncRider3DNow() }
+            .overlay {
+                if rider3dEnabledInHud && !hasStartedClass {
+                    rider3dStartCard(scale: scale)
+                        .padding(.top, 60)
+                }
+            }
             .overlay {
                 if isShowingRider3DViewPanel && canSendRider3DView {
                     rider3dViewPanel

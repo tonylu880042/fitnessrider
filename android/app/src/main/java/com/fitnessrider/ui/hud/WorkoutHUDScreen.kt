@@ -17,7 +17,9 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -77,6 +79,7 @@ import com.fitnessrider.model.WorkoutClass
 import com.fitnessrider.model.WorkoutCue
 import com.fitnessrider.model.canSendRider3DViewCommand
 import com.fitnessrider.model.isRider3DActive
+import com.fitnessrider.model.isRider3DSceneReady
 import com.fitnessrider.model.isStreamingSegment
 import com.fitnessrider.model.normalizedStreamingPlaylistUrl
 import com.fitnessrider.model.rider3DCommandOnHudExit
@@ -180,6 +183,8 @@ fun WorkoutHUDScreen(
     var isShowingRider3DViewPanel by remember { mutableStateOf(false) }
     var entryDecisionPending by remember { mutableStateOf(false) }
     var awaitingStreamingStart by remember { mutableStateOf(false) }
+    var rider3dSceneReady by remember { mutableStateOf(false) }
+    var hasStartedClass by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         val activity = context as? Activity
@@ -189,10 +194,12 @@ fun WorkoutHUDScreen(
         activity?.requestedOrientation = hudRequestedOrientation(true)
         audioManager.loadClass(workoutClass)
         val startsStreaming = audioManager.currentSegment?.let(::isStreamingSegment) == true
-        if (shouldAutoStartOnHudEntry(startsStreaming, settings.followStreamingPlayback, false)) {
-            audioManager.play()
-        } else {
-            entryDecisionPending = true
+        if (!rider3dEnabledInHud) {
+            if (shouldAutoStartOnHudEntry(startsStreaming, settings.followStreamingPlayback, false)) {
+                audioManager.play()
+            } else {
+                entryDecisionPending = true
+            }
         }
 
         onDispose {
@@ -394,12 +401,17 @@ fun WorkoutHUDScreen(
         }
     }
 
+    LaunchedEffect(isPlaying) {
+        if (isPlaying) hasStartedClass = true
+    }
+
     LaunchedEffect(rider3dEnabledInHud) {
         if (!rider3dEnabledInHud) return@LaunchedEffect
         while (!rider3dSyncState.hasStartedOnHost && !rider3dSyncState.hasStoppedOnHost) {
             val stageRes = Rider3DClient.fetchStage(settings.rider3dHost, timeoutMs = 1500)
             if (stageRes.isSuccess && stageRes.data != null) {
                 rider3dHostStatus = stageRes.data.status
+                rider3dSceneReady = isRider3DSceneReady(stageRes.data.status)
                 if (!rider3dSyncState.hasStartedOnHost) {
                     rider3dStatusLabel = if (stageRes.data.status == "prepare" || stageRes.data.status == "start") {
                         "3D 準備完成"
@@ -408,6 +420,7 @@ fun WorkoutHUDScreen(
                     }
                 }
             } else {
+                rider3dSceneReady = false
                 rider3dStatusLabel = "3D 連線異常"
             }
             delay(1000L)
@@ -1169,6 +1182,60 @@ fun WorkoutHUDScreen(
                             } else {
                                 Text(text = "此段落最後動作，堅持踩到底！", fontSize = (20 * s).sp, fontWeight = FontWeight.Bold, color = TextPrimary, maxLines = 1)
                                 Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (rider3dEnabledInHud && !hasStartedClass) {
+                Card(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .width((420 * s).dp)
+                        .pointerInput(Unit) { detectTapGestures { } },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = CardBackground),
+                    border = BorderStroke(1.dp, CardBorder)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding((24 * s).dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy((12 * s).dp)
+                    ) {
+                        if (rider3dSceneReady) {
+                            Text(
+                                text = "3D 場景已就緒",
+                                fontSize = (24 * s).sp,
+                                fontWeight = FontWeight.Bold,
+                                color = TextPrimary,
+                                maxLines = 1
+                            )
+                            Button(
+                                onClick = { audioManager.play() },
+                                colors = ButtonDefaults.buttonColors(containerColor = TopBarGreenDark, contentColor = Color.White),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = (64 * s).dp)
+                            ) {
+                                Text("開始上課", fontSize = (24 * s).sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                        } else {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size((40 * s).dp),
+                                color = TopBarGreenDark
+                            )
+                            Text(
+                                text = "3D 場景載入中…",
+                                fontSize = (24 * s).sp,
+                                fontWeight = FontWeight.Bold,
+                                color = TextPrimary,
+                                maxLines = 1
+                            )
+                            TextButton(onClick = { audioManager.play() }) {
+                                Text("不等 3D，直接開始", fontSize = (16 * s).sp, color = TextSecondary, maxLines = 1)
                             }
                         }
                     }

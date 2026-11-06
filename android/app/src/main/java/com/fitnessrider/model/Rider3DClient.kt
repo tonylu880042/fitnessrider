@@ -102,6 +102,9 @@ fun rider3DStartAction(isRider3DApp: Boolean, isEnabled: Boolean, hostInput: Str
 fun isRider3DHostStuck(status: String): Boolean =
     status == "waitUnity" || status == "prepare" || status == "start"
 
+fun isRider3DSceneReady(status: String): Boolean =
+    status == "prepare" || status == "start"
+
 fun rider3DEndClassSucceeded(exitAcked: Boolean, statusAfter: String?): Boolean =
     exitAcked && (statusAfter == null || !isRider3DHostStuck(statusAfter))
 

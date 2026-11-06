@@ -2475,6 +2475,15 @@ class FitnessRiderAndroidTest {
     }
 
     @Test
+    fun testIsRider3DSceneReady() {
+        assertFalse(isRider3DSceneReady(""))
+        assertFalse(isRider3DSceneReady("waitUnity"))
+        assertTrue(isRider3DSceneReady("prepare"))
+        assertTrue(isRider3DSceneReady("start"))
+        assertFalse(isRider3DSceneReady("result"))
+    }
+
+    @Test
     fun testRider3DEndClassSucceeded() {
         assertFalse(rider3DEndClassSucceeded(false, null))
         assertFalse(rider3DEndClassSucceeded(false, ""))
