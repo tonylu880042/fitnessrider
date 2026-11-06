@@ -1,6 +1,8 @@
 import Foundation
 
 public let rider3DDefaultPort: Int = 8000
+public let rider3DErrOutOfRankNo: Int = 0x09005
+public let rider3DErrAccountNotExist: Int = 0x02000
 
 public struct Rider3DStage: Equatable, Sendable {
     public let stage: String
@@ -68,33 +70,53 @@ public struct Rider3DCommandSpec: Equatable, Sendable {
     public let intensityZone: Int?
     public let posture: PostureType?
     public let rpmView: Bool?
+    public let focusRank: Int?
+    public let focusUserId: String?
 
     public init(
         command: String,
         targetRpm: Int? = nil,
         intensityZone: Int? = nil,
         posture: PostureType? = nil,
-        rpmView: Bool? = nil
+        rpmView: Bool? = nil,
+        focusRank: Int? = nil,
+        focusUserId: String? = nil
     ) {
         self.command = command
         self.targetRpm = targetRpm
         self.intensityZone = intensityZone
         self.posture = posture
         self.rpmView = rpmView
+        self.focusRank = focusRank
+        self.focusUserId = focusUserId
+    }
+}
+
+public struct Rider3DRider: Equatable, Sendable {
+    public let name: String
+    public let phone: String
+    public let deviceNo: String
+
+    public init(name: String, phone: String, deviceNo: String) {
+        self.name = name
+        self.phone = phone
+        self.deviceNo = deviceNo
     }
 }
 
 public struct Rider3DCallResult<T: Sendable>: Sendable {
     public let data: T?
     public let errorMessage: String?
+    public let errorCode: Int?
 
     public var isSuccess: Bool {
         data != nil && errorMessage == nil
     }
 
-    public init(data: T? = nil, errorMessage: String? = nil) {
+    public init(data: T? = nil, errorMessage: String? = nil, errorCode: Int? = nil) {
         self.data = data
         self.errorMessage = errorMessage
+        self.errorCode = errorCode
     }
 }
 
@@ -173,6 +195,11 @@ public func rider3DStageUrl(_ hostInput: String) -> String? {
 public func rider3DScenesUrl(_ hostInput: String) -> String? {
     guard let base = normalizedRider3DBaseUrl(hostInput) else { return nil }
     return "\(base)/api/v1/fitnessrider3d/GetSceneInfos"
+}
+
+public func rider3DUserTrainingInfosUrl(_ hostInput: String) -> String? {
+    guard let base = normalizedRider3DBaseUrl(hostInput) else { return nil }
+    return "\(base)/api/v1/fitnessrider3d/GetUserTrainingInfos"
 }
 
 public func rider3DPostureCode(_ posture: PostureType) -> String {
@@ -270,7 +297,9 @@ public func buildRider3DUpdateWorkoutJson(
     posture: PostureType? = nil,
     trap: Bool = false,
     groupRide: Bool = false,
-    rpmView: Bool = false
+    rpmView: Bool = false,
+    focusRank: Int = 1,
+    focusUserId: String = ""
 ) -> String {
     let cmd = command.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     switch cmd {
@@ -283,6 +312,10 @@ public func buildRider3DUpdateWorkoutJson(
         return #"{"command":"update","rpm":"\#(rpm)","intensity":"\#(intensity)","posture":"\#(postureCode)"}"#
     case "rpmview":
         return #"{"command":"rpmview","rpmView":\#(rpmView)}"#
+    case "focusrank":
+        return #"{"command":"focusrank","focusRank":"\#(focusRank)"}"#
+    case "focususer":
+        return #"{"command":"focususer","focusUserId":"\#(escapeJsonString(focusUserId))"}"#
     default:
         return #"{"command":"\#(escapeJsonString(cmd))"}"#
     }
@@ -394,6 +427,38 @@ public func rider3DStepCommands(
     return (nextState, cmds)
 }
 
+public func rider3DFocusRankOptions(userCount: Int) -> [Int] {
+    userCount > 0 ? Array(1...userCount) : []
+}
+
+public func clampedRider3DFocusRank(_ value: Int, userCount: Int) -> Int {
+    min(max(value, 1), max(1, userCount))
+}
+
+public func rider3DRidersSortedByDeviceNo(_ riders: [Rider3DRider]) -> [Rider3DRider] {
+    func key(_ rider: Rider3DRider) -> (Int, Int, String) {
+        let trimmed = rider.deviceNo.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return (2, 0, "") }
+        if let number = Int(trimmed) { return (0, number, "") }
+        return (1, 0, trimmed)
+    }
+    return riders.enumerated()
+        .sorted { lhs, rhs in
+            let left = key(lhs.element)
+            let right = key(rhs.element)
+            return left != right ? left < right : lhs.offset < rhs.offset
+        }
+        .map { $0.element }
+}
+
+public func rider3DFocusErrorMessage(errorCode: Int?) -> String {
+    switch errorCode {
+    case rider3DErrOutOfRankNo: return "名次超過目前騎乘人數"
+    case rider3DErrAccountNotExist: return "找不到這位學員"
+    default: return "3D 連線異常"
+    }
+}
+
 public func rider3DCommandOnHudExit(hasStoppedOnHost: Bool) -> String? {
     hasStoppedOnHost ? nil : "exit"
 }
@@ -409,6 +474,13 @@ private func validateRider3DEnvelope(_ root: [String: Any]) -> String? {
         return !errMsg.isEmpty ? "主機錯誤：\(errMsg) (ErrCode \(errCode))" : "主機錯誤 (ErrCode \(errCode))"
     }
     return nil
+}
+
+private func rider3DEnvelopeErrCode(_ root: [String: Any]) -> Int? {
+    guard let errPairs = root["ErrPairs"] as? [[String: Any]],
+          let errCode = errPairs.first?["ErrCode"] as? Int,
+          errCode != 0 else { return nil }
+    return errCode
 }
 
 public func parseRider3DStageResponse(_ body: String) -> Rider3DCallResult<Rider3DStage> {
@@ -458,13 +530,34 @@ public func parseRider3DScenesResponse(_ body: String) -> Rider3DCallResult<[Rid
     return Rider3DCallResult(data: scenes)
 }
 
+public func parseRider3DUserTrainingInfos(_ body: String) -> Rider3DCallResult<[Rider3DRider]> {
+    guard let data = body.data(using: .utf8),
+          let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+        return Rider3DCallResult(errorMessage: "主機回應格式錯誤")
+    }
+    if let err = validateRider3DEnvelope(root) {
+        return Rider3DCallResult(errorMessage: err, errorCode: rider3DEnvelopeErrCode(root))
+    }
+    guard let obj = root["Obj"] as? [String: Any] else {
+        return Rider3DCallResult(errorMessage: "主機未回傳學員資料")
+    }
+    func text(_ item: [String: Any], _ key: String) -> String {
+        if let s = item[key] as? String { return s.trimmingCharacters(in: .whitespacesAndNewlines) }
+        if let n = item[key] as? NSNumber { return n.stringValue }
+        return ""
+    }
+    let items = (obj["userTrainingInfos"] as? [[String: Any]]) ?? []
+    let riders = items.map { Rider3DRider(name: text($0, "name"), phone: text($0, "phone"), deviceNo: text($0, "deviceNo")) }
+    return Rider3DCallResult(data: riders)
+}
+
 public func parseRider3DAckResponse(_ body: String) -> Rider3DCallResult<Bool> {
     guard let data = body.data(using: .utf8),
           let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
         return Rider3DCallResult(errorMessage: "主機回應格式錯誤")
     }
     if let err = validateRider3DEnvelope(root) {
-        return Rider3DCallResult(errorMessage: err)
+        return Rider3DCallResult(errorMessage: err, errorCode: rider3DEnvelopeErrCode(root))
     }
     return Rider3DCallResult(data: true)
 }
@@ -503,6 +596,17 @@ public enum Rider3DClient {
         return parseRider3DScenesResponse(body)
     }
 
+    public static func fetchUserTrainingInfos(hostInput: String, timeoutSeconds: TimeInterval = 2.0) async -> Rider3DCallResult<[Rider3DRider]> {
+        guard let urlString = rider3DUserTrainingInfosUrl(hostInput) else {
+            return Rider3DCallResult(errorMessage: "請輸入有效的主機 IP 或 IP:Port")
+        }
+        let rawResult = await httpGet(urlString: urlString, timeoutSeconds: timeoutSeconds)
+        guard let body = rawResult.data else {
+            return Rider3DCallResult(errorMessage: rawResult.errorMessage)
+        }
+        return parseRider3DUserTrainingInfos(body)
+    }
+
     public static func enterTraining(
         hostInput: String,
         classId: String,
@@ -537,7 +641,9 @@ public enum Rider3DClient {
             targetRpm: spec.targetRpm,
             intensityZone: spec.intensityZone,
             posture: spec.posture,
-            rpmView: spec.rpmView ?? false
+            rpmView: spec.rpmView ?? false,
+            focusRank: spec.focusRank ?? 1,
+            focusUserId: spec.focusUserId ?? ""
         )
         guard let urlString = rider3DUpdateWorkoutUrl(hostInput: hostInput, payloadJson: payload) else {
             return Rider3DCallResult(errorMessage: "請輸入有效的主機 IP 或 IP:Port")

@@ -98,6 +98,7 @@
     - 測試：`rider3DEndClassSucceeded` 的 exit 失敗、exit 成功＋`start`／`prepare`／`waitUnity`、exit 成功＋`""`／`result`、exit 成功＋查不到（null）。
   - **實機驗證**：2026-11-06 主機正停在 `start`（覆蓋安裝把 App 關掉造成），保留這個狀態當測試案例，不要手動送 `exit`。
     已用此狀態確認單送 `exit` 關不掉、`stop`→`exit` 關得掉。
+    同日平板實測通過：課堂中覆蓋安裝讓 App 關掉 → 重開出現對話框 → 按「結束」後 PC 場景關閉。
 - **D2.3 3D 場景就緒後由教練按「開始上課」才開始**（2026-11-06 Tony 實機回報，雙端）：
   現況進 HUD 立刻播音樂、課程時間開始走，但 PC 還在載入場景（`waitUnity`），主機到 `prepare` 才收到 `start`，
   兩邊時間差了整段載入時間。
@@ -138,10 +139,22 @@
     其餘沿用「3D 連線異常」。顯示後重新讀一次名單。
   - 名單為空時顯示「目前沒有學員登入」，名次與學員兩區 disable。
   - 雙端同名純函式＋測試：`parseRider3DUserTrainingInfos(body)`（含空名單、缺欄位、ErrCode ≠ 0）、
-    `rider3DFocusRankOptions(userCount)`（0→空、3→1…3）、`focusRank`／`focusUser` 的 JSON、上述兩個 ErrCode 的文案對應、
-    `rider3DRiderDisplayName(name, deviceNo)`。
+    `rider3DFocusRankOptions(userCount)`（0→空、3→1…3）、`focusRank`／`focusUser` 的 JSON、上述兩個 ErrCode 的文案對應
+    （原本的 `rider3DRiderDisplayName` 在改成車號格子後不再使用，已移除）。
+  - **版面（2026-11-06 Tony 定案：左右兩欄＋車號格子）**：第一版每位學員一整列、名次一列 5 顆，超過 20 人面板就無法使用。
+    - 面板加寬成左右兩欄（Android 對話框不用平台預設寬度，約螢幕寬 85%、上限 900dp；iOS 卡片同比例）。
+      寬度不足 700dp/pt（手機橫向）時改成上下堆疊、整個面板捲動。
+    - 左欄（約 280）：RPM 視圖、學員列隊、「跟隨名次」——「第1名／第2名／第3名」快捷鍵（只列到人數為止），
+      人數超過 3 時再加一行步進器「[−] 第 N 名 [＋]」＋「跟隨」鍵，N 從 4 開始、限制在 1～人數。學員再多都只佔這幾行。
+    - 右欄：標題「跟隨學員（N 人）」＋「重新整理」，下方學員格子一列 4 格、**依車號排序**（車號是數字的照數值，非數字的排後面照字串），
+      每格大字車號、下面一行小字姓名（空白顯示「—」，過長省略）；沒有電話的學員那格 disable。格子區在右欄內捲動，左欄不動。
+    - 雙端同名純函式＋測試：`rider3DRidersSortedByDeviceNo(riders)`（數字、非數字、空白混排）、
+      `clampedRider3DFocusRank(value, userCount)`（低於 1、超過人數、人數 0）。
   - **實機驗證**：至少兩台車有學員登入，確認名次與學員跟隨都會轉鏡頭；**怎麼回到預設鏡頭**（主機原始碼裡找不到「取消跟隨」的指令，
     要看 `lineup` 或 Unity 有沒有自動回復）。若沒有辦法回到預設，面板要明講「跟隨後需重新開課才會回到全景」或由 Tony 決定。
+  - **2026-11-06 實機驗證通過**：名次與學員跟隨都會轉鏡頭；**`lineup` 會回到預設鏡頭**。
+    面板在「學員列隊」下方加一行小字「跟隨鏡頭後按「學員列隊」可回到全景」（`TextSecondary`）。
+    未驗：20 人以上的格子版面（當天只有兩位學員）。
 - **之後再說**：HUD 常駐的學員排行（輪詢 `GetUserTrainingInfos`）、`trap`／`groupRide`（屬於 `start` 參數，要先決定開課時怎麼讓教練選）、
   阻力連動（需先把「建議阻力」改成 1~40 數值）、UDP 自動搜尋、商店訂閱（商品設定好之後）。
 - **不做**：`power`（與 spec §6「剔除瓦特數」衝突）、`CheckUpdate`（我們有自己的強制更新）。

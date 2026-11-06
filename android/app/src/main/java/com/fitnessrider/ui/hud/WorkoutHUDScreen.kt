@@ -22,6 +22,8 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -45,7 +47,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
@@ -74,6 +78,7 @@ import com.fitnessrider.model.PostureType
 import com.fitnessrider.model.Rider3DClient
 import com.fitnessrider.model.Rider3DCommandSpec
 import com.fitnessrider.model.Rider3DCueSnapshot
+import com.fitnessrider.model.Rider3DRider
 import com.fitnessrider.model.Rider3DSyncState
 import com.fitnessrider.model.WorkoutClass
 import com.fitnessrider.model.WorkoutCue
@@ -83,6 +88,10 @@ import com.fitnessrider.model.isRider3DSceneReady
 import com.fitnessrider.model.isStreamingSegment
 import com.fitnessrider.model.normalizedStreamingPlaylistUrl
 import com.fitnessrider.model.rider3DCommandOnHudExit
+import com.fitnessrider.model.rider3DFocusErrorMessage
+import com.fitnessrider.model.rider3DFocusRankOptions
+import com.fitnessrider.model.rider3DRidersSortedByDeviceNo
+import com.fitnessrider.model.clampedRider3DFocusRank
 import com.fitnessrider.model.rider3DStepCommands
 import com.fitnessrider.theme.*
 import com.fitnessrider.ui.components.CircleProgressBar
@@ -1290,8 +1299,14 @@ fun WorkoutHUDScreen(
         }
 
         if (isShowingRider3DViewPanel && canSendRider3DView) {
+            val configuration = LocalConfiguration.current
+            val panelScale = hudScale((configuration.screenHeightDp - 56).toFloat(), configuration.screenWidthDp.toFloat())
             AlertDialog(
                 onDismissRequest = { isShowingRider3DViewPanel = false },
+                modifier = Modifier
+                    .fillMaxWidth(0.85f)
+                    .widthIn(max = 900.dp),
+                properties = DialogProperties(usePlatformDefaultWidth = false),
                 title = {
                     Text(
                         text = "3D 視角",
@@ -1301,49 +1316,20 @@ fun WorkoutHUDScreen(
                     )
                 },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "RPM 視圖",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = TextPrimary
+                    Rider3DViewPanelBody(
+                        host = settings.rider3dHost,
+                        rpmViewOn = rider3dRpmViewOn,
+                        onRpmViewChange = { target ->
+                            val previous = rider3dRpmViewOn
+                            rider3dRpmViewOn = target
+                            sendRider3DViewCommand(
+                                Rider3DCommandSpec(command = "rpmview", rpmView = target),
+                                onFailure = { rider3dRpmViewOn = previous }
                             )
-                            Switch(
-                                checked = rider3dRpmViewOn,
-                                onCheckedChange = { target ->
-                                    val previous = rider3dRpmViewOn
-                                    rider3dRpmViewOn = target
-                                    sendRider3DViewCommand(
-                                        Rider3DCommandSpec(command = "rpmview", rpmView = target),
-                                        onFailure = { rider3dRpmViewOn = previous }
-                                    )
-                                },
-                                colors = SwitchDefaults.colors(
-                                    checkedTrackColor = TopBarGreenDark,
-                                    checkedThumbColor = Color.White,
-                                    uncheckedTrackColor = TextMuted,
-                                    uncheckedThumbColor = Color.White,
-                                    uncheckedBorderColor = TextSecondary
-                                )
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = { sendRider3DViewCommand(Rider3DCommandSpec(command = "lineup")) },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = "學員列隊",
-                                color = TopBarGreenDark,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp
-                            )
-                        }
-                    }
+                        },
+                        onLineUp = { sendRider3DViewCommand(Rider3DCommandSpec(command = "lineup")) },
+                        scale = panelScale
+                    )
                 },
                 confirmButton = {
                     TextButton(onClick = { isShowingRider3DViewPanel = false }) {
@@ -1599,6 +1585,244 @@ private fun PostureFigureCockpitCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+    }
+}
+
+private const val RIDER3D_TWO_COLUMN_MIN_WIDTH_DP = 700
+private const val RIDER3D_GRID_COLUMNS = 4
+private const val RIDER3D_QUICK_RANKS = 3
+
+@Composable
+private fun Rider3DViewPanelBody(
+    host: String,
+    rpmViewOn: Boolean,
+    onRpmViewChange: (Boolean) -> Unit,
+    onLineUp: () -> Unit,
+    scale: Float
+) {
+    val scope = rememberCoroutineScope()
+    var riders by remember { mutableStateOf<List<Rider3DRider>>(emptyList()) }
+    var isLoading by remember { mutableStateOf(true) }
+    var loadFailed by remember { mutableStateOf(false) }
+    var focusMessage by remember { mutableStateOf<String?>(null) }
+    var stepperRank by remember { mutableIntStateOf(RIDER3D_QUICK_RANKS + 1) }
+
+    fun reload() {
+        isLoading = true
+        scope.launch {
+            val loaded = Rider3DClient.fetchUserTrainingInfos(host).data
+            loadFailed = loaded == null
+            riders = loaded ?: emptyList()
+            isLoading = false
+        }
+    }
+
+    fun focus(spec: Rider3DCommandSpec) {
+        focusMessage = null
+        scope.launch {
+            val res = Rider3DClient.updateWorkoutInfo(host, spec, timeoutMs = 1500)
+            if (!res.isSuccess) {
+                focusMessage = rider3DFocusErrorMessage(res.errorCode)
+                reload()
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) { reload() }
+
+    val canFocus = !isLoading && riders.isNotEmpty()
+    val sectionTitleColor = if (canFocus) TextPrimary else TextMuted
+    val sortedRiders = remember(riders) { rider3DRidersSortedByDeviceNo(riders) }
+    val shownRank = clampedRider3DFocusRank(stepperRank, riders.size)
+
+    val leftColumn: @Composable ColumnScope.() -> Unit = {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(text = "RPM 視圖", fontSize = (16 * scale).sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+            Switch(
+                checked = rpmViewOn,
+                onCheckedChange = onRpmViewChange,
+                colors = SwitchDefaults.colors(
+                    checkedTrackColor = TopBarGreenDark,
+                    checkedThumbColor = Color.White,
+                    uncheckedTrackColor = TextMuted,
+                    uncheckedThumbColor = Color.White,
+                    uncheckedBorderColor = TextSecondary
+                )
+            )
+        }
+        OutlinedButton(onClick = onLineUp, modifier = Modifier.fillMaxWidth()) {
+            Text(text = "學員列隊", color = TopBarGreenDark, fontWeight = FontWeight.Bold, fontSize = (15 * scale).sp)
+        }
+        Text(text = "跟隨鏡頭後按「學員列隊」可回到全景", fontSize = (13 * scale).sp, color = TextSecondary)
+        HorizontalDivider(color = CardBorder)
+        Text(text = "跟隨名次", fontSize = (16 * scale).sp, fontWeight = FontWeight.SemiBold, color = sectionTitleColor)
+        if (canFocus) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val quickRanks = rider3DFocusRankOptions(riders.size).take(RIDER3D_QUICK_RANKS)
+                quickRanks.forEach { rank ->
+                    OutlinedButton(
+                        onClick = { focus(Rider3DCommandSpec(command = "focusrank", focusRank = rank)) },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 4.dp)
+                    ) {
+                        Text(text = "第${rank}名", color = TopBarGreenDark, fontWeight = FontWeight.Bold, fontSize = (14 * scale).sp, maxLines = 1)
+                    }
+                }
+                repeat(RIDER3D_QUICK_RANKS - quickRanks.size) { Spacer(modifier = Modifier.weight(1f)) }
+            }
+            if (riders.size > RIDER3D_QUICK_RANKS) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(
+                        onClick = { stepperRank = clampedRider3DFocusRank(shownRank - 1, riders.size) },
+                        contentPadding = PaddingValues(horizontal = 12.dp)
+                    ) {
+                        Text(text = "−", color = TopBarGreenDark, fontWeight = FontWeight.Bold, fontSize = (18 * scale).sp)
+                    }
+                    Text(text = "第 $shownRank 名", fontSize = (18 * scale).sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                    OutlinedButton(
+                        onClick = { stepperRank = clampedRider3DFocusRank(shownRank + 1, riders.size) },
+                        contentPadding = PaddingValues(horizontal = 12.dp)
+                    ) {
+                        Text(text = "＋", color = TopBarGreenDark, fontWeight = FontWeight.Bold, fontSize = (18 * scale).sp)
+                    }
+                }
+                OutlinedButton(
+                    onClick = { focus(Rider3DCommandSpec(command = "focusrank", focusRank = shownRank)) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(text = "跟隨", color = TopBarGreenDark, fontWeight = FontWeight.Bold, fontSize = (15 * scale).sp)
+                }
+            }
+        }
+    }
+
+    val riderHeader: @Composable ColumnScope.() -> Unit = {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (!isLoading && !loadFailed) "跟隨學員（${riders.size} 人）" else "跟隨學員",
+                fontSize = (16 * scale).sp,
+                fontWeight = FontWeight.SemiBold,
+                color = TextPrimary
+            )
+            TextButton(onClick = { reload() }, enabled = !isLoading) {
+                Text(
+                    text = "重新整理",
+                    color = if (isLoading) TextMuted else TopBarGreenDark,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = (14 * scale).sp
+                )
+            }
+        }
+        if (isLoading) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = TopBarGreenDark)
+                Text(text = "讀取學員中…", fontSize = (14 * scale).sp, color = TextSecondary)
+            }
+        } else if (loadFailed) {
+            Text(text = "無法讀取學員名單，請按重新整理", fontSize = (14 * scale).sp, color = AccentRed)
+        } else if (riders.isEmpty()) {
+            Text(text = "目前沒有學員登入", fontSize = (14 * scale).sp, color = TextSecondary)
+        }
+        focusMessage?.let { Text(text = it, fontSize = (14 * scale).sp, color = AccentRed) }
+    }
+
+    val riderGrid: @Composable ColumnScope.() -> Unit = {
+        if (canFocus) {
+            sortedRiders.chunked(RIDER3D_GRID_COLUMNS).forEach { rowRiders ->
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rowRiders.forEach { rider ->
+                        val enabled = rider.phone.isNotEmpty()
+                        OutlinedButton(
+                            onClick = { focus(Rider3DCommandSpec(command = "focususer", focusUserId = rider.phone)) },
+                            enabled = enabled,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height((64 * scale).dp),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = rider.deviceNo.ifEmpty { "—" },
+                                    color = if (enabled) TopBarGreenDark else TextMuted,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = (22 * scale).sp,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = rider.name.ifBlank { "—" },
+                                    color = if (enabled) TextSecondary else TextMuted,
+                                    fontSize = (12 * scale).sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                    repeat(RIDER3D_GRID_COLUMNS - rowRiders.size) { Spacer(modifier = Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        if (maxWidth.value >= RIDER3D_TWO_COLUMN_MIN_WIDTH_DP) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(maxHeight.coerceAtMost(520.dp)),
+                horizontalArrangement = Arrangement.spacedBy(24.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .width((280 * scale).dp)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    content = leftColumn
+                )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    riderHeader()
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        content = riderGrid
+                    )
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                leftColumn()
+                HorizontalDivider(color = CardBorder)
+                riderHeader()
+                riderGrid()
+            }
         }
     }
 }

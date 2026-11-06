@@ -174,61 +174,49 @@ public struct WorkoutHUDView: View {
     }
 
     private var rider3dViewPanel: some View {
-        ZStack {
-            Color.black.opacity(0.35)
-                .ignoresSafeArea()
-                .onTapGesture { isShowingRider3DViewPanel = false }
+        GeometryReader { proxy in
+            let cardWidth = min(proxy.size.width * 0.85, 900)
+            ZStack {
+                Color.black.opacity(0.35)
+                    .ignoresSafeArea()
+                    .onTapGesture { isShowingRider3DViewPanel = false }
 
-            VStack(spacing: 20) {
-                Text("3D 視角")
-                    .font(.system(size: 20, weight: .bold))
-                    .foregroundColor(FitnessRiderTheme.textPrimary)
-
-                Toggle(isOn: Binding(
-                    get: { rider3dRpmViewOn },
-                    set: { target in
-                        let previous = rider3dRpmViewOn
-                        rider3dRpmViewOn = target
-                        sendRider3DViewCommand(
-                            Rider3DCommandSpec(command: "rpmview", rpmView: target),
-                            onFailure: { rider3dRpmViewOn = previous }
-                        )
-                    }
-                )) {
-                    Text("RPM 視圖")
-                        .font(.system(size: 17, weight: .semibold))
+                VStack(spacing: 20) {
+                    Text("3D 視角")
+                        .font(.system(size: 20, weight: .bold))
                         .foregroundColor(FitnessRiderTheme.textPrimary)
-                }
-                .tint(FitnessRiderTheme.topBarGreenDark)
 
-                Button {
-                    sendRider3DViewCommand(Rider3DCommandSpec(command: "lineup"))
-                } label: {
-                    Text("學員列隊")
-                        .font(.system(size: 17, weight: .bold))
-                        .foregroundColor(FitnessRiderTheme.topBarGreenDark)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 10)
-                                .stroke(FitnessRiderTheme.topBarGreenDark, lineWidth: 1)
-                        )
-                }
+                    Rider3DViewPanelBody(
+                        host: AppSettings.shared.rider3dHost,
+                        rpmViewOn: rider3dRpmViewOn,
+                        onRpmViewChange: { target in
+                            let previous = rider3dRpmViewOn
+                            rider3dRpmViewOn = target
+                            sendRider3DViewCommand(
+                                Rider3DCommandSpec(command: "rpmview", rpmView: target),
+                                onFailure: { rider3dRpmViewOn = previous }
+                            )
+                        },
+                        onLineUp: { sendRider3DViewCommand(Rider3DCommandSpec(command: "lineup")) },
+                        scale: hudScale(availableHeight: proxy.size.height - 60, availableWidth: proxy.size.width),
+                        isTwoColumn: cardWidth - 48 >= 700,
+                        maxHeight: max(120, proxy.size.height - 200)
+                    )
 
-                Button {
-                    isShowingRider3DViewPanel = false
-                } label: {
-                    Text("關閉")
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundColor(FitnessRiderTheme.topBarGreenDark)
+                    Button {
+                        isShowingRider3DViewPanel = false
+                    } label: {
+                        Text("關閉")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundColor(FitnessRiderTheme.topBarGreenDark)
+                    }
                 }
+                .padding(24)
+                .frame(width: cardWidth)
+                .background(FitnessRiderTheme.canvasWhite)
+                .cornerRadius(16)
+                .shadow(radius: 12)
             }
-            .padding(24)
-            .frame(maxWidth: 360)
-            .background(FitnessRiderTheme.canvasWhite)
-            .cornerRadius(16)
-            .shadow(radius: 12)
-            .padding(.horizontal, 24)
         }
     }
 
@@ -1259,3 +1247,244 @@ struct HUDTempoButtonStyle: ButtonStyle {
     }
 }
 
+private struct Rider3DPanelContentHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
+private struct Rider3DViewPanelBody: View {
+    let host: String
+    let rpmViewOn: Bool
+    let onRpmViewChange: (Bool) -> Void
+    let onLineUp: () -> Void
+    let scale: CGFloat
+    let isTwoColumn: Bool
+    let maxHeight: CGFloat
+
+    private let quickRanks = 3
+
+    @State private var riders: [Rider3DRider] = []
+    @State private var isLoading: Bool = true
+    @State private var loadFailed: Bool = false
+    @State private var focusMessage: String?
+    @State private var stepperRank: Int = 4
+    @State private var stackedContentHeight: CGFloat = 0
+
+    private var canFocus: Bool { !isLoading && !riders.isEmpty }
+    private var sectionTitleColor: Color {
+        canFocus ? FitnessRiderTheme.textPrimary : FitnessRiderTheme.textMuted
+    }
+    private var shownRank: Int { clampedRider3DFocusRank(stepperRank, userCount: riders.count) }
+
+    var body: some View {
+        Group {
+            if isTwoColumn {
+                HStack(alignment: .top, spacing: 24) {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 12) { leftColumn }
+                    }
+                    .frame(width: 280 * scale)
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        riderHeader
+                        ScrollView { riderGrid }
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .frame(height: min(maxHeight, 520))
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        leftColumn
+                        Divider()
+                        riderHeader
+                        riderGrid
+                    }
+                    .background(
+                        GeometryReader { content in
+                            Color.clear.preference(key: Rider3DPanelContentHeightKey.self, value: content.size.height)
+                        }
+                    )
+                }
+                .frame(height: min(stackedContentHeight, maxHeight))
+                .onPreferenceChange(Rider3DPanelContentHeightKey.self) { stackedContentHeight = $0 }
+            }
+        }
+        .task { await reload() }
+    }
+
+    @ViewBuilder
+    private var leftColumn: some View {
+        Toggle(isOn: Binding(get: { rpmViewOn }, set: onRpmViewChange)) {
+            Text("RPM 視圖")
+                .font(.system(size: 16 * scale, weight: .semibold))
+                .foregroundColor(FitnessRiderTheme.textPrimary)
+        }
+        .tint(FitnessRiderTheme.topBarGreenDark)
+
+        Button(action: onLineUp) {
+            Text("學員列隊")
+                .font(.system(size: 15 * scale, weight: .bold))
+                .foregroundColor(FitnessRiderTheme.topBarGreenDark)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(FitnessRiderTheme.topBarGreenDark, lineWidth: 1))
+        }
+
+        Text("跟隨鏡頭後按「學員列隊」可回到全景")
+            .font(.system(size: 13 * scale))
+            .foregroundColor(FitnessRiderTheme.textSecondary)
+
+        Divider()
+
+        Text("跟隨名次")
+            .font(.system(size: 16 * scale, weight: .semibold))
+            .foregroundColor(sectionTitleColor)
+
+        if canFocus {
+            let quick = Array(rider3DFocusRankOptions(userCount: riders.count).prefix(quickRanks))
+            HStack(spacing: 8) {
+                ForEach(quick, id: \.self) { rank in
+                    Button {
+                        focus(Rider3DCommandSpec(command: "focusrank", focusRank: rank))
+                    } label: {
+                        focusButtonLabel("第\(rank)名", size: 14 * scale)
+                    }
+                }
+                ForEach(0..<(quickRanks - quick.count), id: \.self) { _ in
+                    Color.clear.frame(maxWidth: .infinity, maxHeight: 0)
+                }
+            }
+
+            if riders.count > quickRanks {
+                HStack {
+                    Button {
+                        stepperRank = clampedRider3DFocusRank(shownRank - 1, userCount: riders.count)
+                    } label: {
+                        focusButtonLabel("−", size: 18 * scale).frame(width: 56)
+                    }
+                    Spacer()
+                    Text("第 \(shownRank) 名")
+                        .font(.system(size: 18 * scale, weight: .bold))
+                        .foregroundColor(FitnessRiderTheme.textPrimary)
+                    Spacer()
+                    Button {
+                        stepperRank = clampedRider3DFocusRank(shownRank + 1, userCount: riders.count)
+                    } label: {
+                        focusButtonLabel("＋", size: 18 * scale).frame(width: 56)
+                    }
+                }
+                Button {
+                    focus(Rider3DCommandSpec(command: "focusrank", focusRank: shownRank))
+                } label: {
+                    focusButtonLabel("跟隨", size: 15 * scale)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var riderHeader: some View {
+        HStack {
+            Text(!isLoading && !loadFailed ? "跟隨學員（\(riders.count) 人）" : "跟隨學員")
+                .font(.system(size: 16 * scale, weight: .semibold))
+                .foregroundColor(FitnessRiderTheme.textPrimary)
+            Spacer()
+            Button {
+                Task { await reload() }
+            } label: {
+                Text("重新整理")
+                    .font(.system(size: 14 * scale, weight: .bold))
+                    .foregroundColor(isLoading ? FitnessRiderTheme.textMuted : FitnessRiderTheme.topBarGreenDark)
+            }
+            .disabled(isLoading)
+        }
+
+        if isLoading {
+            HStack(spacing: 8) {
+                ProgressView()
+                    .progressViewStyle(.circular)
+                    .tint(FitnessRiderTheme.topBarGreenDark)
+                Text("讀取學員中…")
+                    .font(.system(size: 14 * scale))
+                    .foregroundColor(FitnessRiderTheme.textSecondary)
+            }
+        } else if loadFailed {
+            Text("無法讀取學員名單，請按重新整理")
+                .font(.system(size: 14 * scale))
+                .foregroundColor(FitnessRiderTheme.accentRed)
+        } else if riders.isEmpty {
+            Text("目前沒有學員登入")
+                .font(.system(size: 14 * scale))
+                .foregroundColor(FitnessRiderTheme.textSecondary)
+        }
+
+        if let focusMessage {
+            Text(focusMessage)
+                .font(.system(size: 14 * scale))
+                .foregroundColor(FitnessRiderTheme.accentRed)
+        }
+    }
+
+    @ViewBuilder
+    private var riderGrid: some View {
+        if canFocus {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
+                ForEach(Array(rider3DRidersSortedByDeviceNo(riders).enumerated()), id: \.offset) { _, rider in
+                    let enabled = !rider.phone.isEmpty
+                    let color = enabled ? FitnessRiderTheme.topBarGreenDark : FitnessRiderTheme.textMuted
+                    Button {
+                        focus(Rider3DCommandSpec(command: "focususer", focusUserId: rider.phone))
+                    } label: {
+                        VStack(spacing: 2) {
+                            Text(rider.deviceNo.isEmpty ? "—" : rider.deviceNo)
+                                .font(.system(size: 22 * scale, weight: .bold))
+                                .foregroundColor(color)
+                                .lineLimit(1)
+                            Text(rider.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "—" : rider.name)
+                                .font(.system(size: 12 * scale))
+                                .foregroundColor(enabled ? FitnessRiderTheme.textSecondary : FitnessRiderTheme.textMuted)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 64 * scale)
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(color, lineWidth: 1))
+                    }
+                    .disabled(!enabled)
+                }
+            }
+        }
+    }
+
+    private func focusButtonLabel(_ text: String, size: CGFloat) -> some View {
+        Text(text)
+            .font(.system(size: size, weight: .bold))
+            .foregroundColor(FitnessRiderTheme.topBarGreenDark)
+            .lineLimit(1)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(FitnessRiderTheme.topBarGreenDark, lineWidth: 1))
+    }
+
+    private func reload() async {
+        isLoading = true
+        let loaded = await Rider3DClient.fetchUserTrainingInfos(hostInput: host).data
+        loadFailed = loaded == nil
+        riders = loaded ?? []
+        isLoading = false
+    }
+
+    private func focus(_ spec: Rider3DCommandSpec) {
+        focusMessage = nil
+        Task {
+            let res = await Rider3DClient.updateWorkoutInfo(hostInput: host, spec: spec, timeoutSeconds: 1.5)
+            if !res.isSuccess {
+                focusMessage = rider3DFocusErrorMessage(errorCode: res.errorCode)
+                await reload()
+            }
+        }
+    }
+}

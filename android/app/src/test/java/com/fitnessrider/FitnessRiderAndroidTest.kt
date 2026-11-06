@@ -2572,6 +2572,88 @@ class FitnessRiderAndroidTest {
     }
 
     @Test
+    fun testRider3DFocusCommandJson() {
+        val rank = org.json.JSONObject(buildRider3DUpdateWorkoutJson(command = "focusRank", focusRank = 2))
+        assertEquals("focusrank", rank.getString("command"))
+        assertEquals("2", rank.get("focusRank"))
+        assertTrue(rank.get("focusRank") is String)
+        assertEquals(2, rank.length())
+        val user = org.json.JSONObject(buildRider3DUpdateWorkoutJson(command = "focusUser", focusUserId = "0912345678"))
+        assertEquals("focususer", user.getString("command"))
+        assertEquals("0912345678", user.get("focusUserId"))
+        assertTrue(user.get("focusUserId") is String)
+        assertEquals(2, user.length())
+        val url = rider3DUserTrainingInfosUrl("192.168.0.115")
+        assertEquals("http://192.168.0.115:8000/api/v1/fitnessrider3d/GetUserTrainingInfos", url)
+        assertNull(rider3DUserTrainingInfosUrl(""))
+    }
+
+    @Test
+    fun testParseRider3DUserTrainingInfos() {
+        val body = """{"ErrVer":1,"ErrPairs":[{"ErrCode":0,"ErrMsg":null}],"Obj":{"userTrainingInfos":[
+            {"name":"小明","phone":"0911","imageUrl":"","status":"2","type":"x","rpm":80,"hr":120,"calorie":1.5,"sideForces":[],"rank":1,"deviceNo":"1"},
+            {"name":"","phone":"0922","status":"2","rank":2,"deviceNo":3},
+            {"phone":null}
+        ],"currentSeconds":159}}"""
+        val result = parseRider3DUserTrainingInfos(body)
+        assertTrue(result.isSuccess)
+        assertEquals(
+            listOf(
+                Rider3DRider(name = "小明", phone = "0911", deviceNo = "1"),
+                Rider3DRider(name = "", phone = "0922", deviceNo = "3"),
+                Rider3DRider(name = "", phone = "", deviceNo = "")
+            ),
+            result.data
+        )
+
+        val empty = parseRider3DUserTrainingInfos("""{"ErrVer":1,"ErrPairs":[{"ErrCode":0,"ErrMsg":null}],"Obj":{"userTrainingInfos":[],"currentSeconds":0}}""")
+        assertTrue(empty.isSuccess)
+        assertEquals(emptyList<Rider3DRider>(), empty.data)
+
+        val noList = parseRider3DUserTrainingInfos("""{"ErrVer":1,"ErrPairs":[{"ErrCode":0,"ErrMsg":null}],"Obj":{}}""")
+        assertEquals(emptyList<Rider3DRider>(), noList.data)
+
+        val failed = parseRider3DUserTrainingInfos("""{"ErrVer":1,"ErrPairs":[{"ErrCode":20,"ErrMsg":"x"}],"Obj":null}""")
+        assertFalse(failed.isSuccess)
+        assertEquals(20, failed.errorCode)
+
+        assertFalse(parseRider3DUserTrainingInfos("not json").isSuccess)
+    }
+
+    @Test
+    fun testRider3DFocusHelpers() {
+        assertEquals(emptyList<Int>(), rider3DFocusRankOptions(0))
+        assertEquals(emptyList<Int>(), rider3DFocusRankOptions(-1))
+        assertEquals(listOf(1, 2, 3), rider3DFocusRankOptions(3))
+
+        assertEquals(1, clampedRider3DFocusRank(0, 5))
+        assertEquals(1, clampedRider3DFocusRank(-3, 5))
+        assertEquals(4, clampedRider3DFocusRank(4, 5))
+        assertEquals(5, clampedRider3DFocusRank(9, 5))
+        assertEquals(1, clampedRider3DFocusRank(4, 0))
+
+        fun rider(deviceNo: String) = Rider3DRider(name = "", phone = "p$deviceNo", deviceNo = deviceNo)
+        val sorted = rider3DRidersSortedByDeviceNo(
+            listOf(rider(""), rider("10"), rider("B"), rider("2"), rider(" 1 "), rider("A"), rider("2"))
+        )
+        assertEquals(listOf(" 1 ", "2", "2", "10", "A", "B", ""), sorted.map { it.deviceNo })
+        assertEquals(emptyList<Rider3DRider>(), rider3DRidersSortedByDeviceNo(emptyList()))
+
+        assertEquals("名次超過目前騎乘人數", rider3DFocusErrorMessage(0x09005))
+        assertEquals("名次超過目前騎乘人數", rider3DFocusErrorMessage(36869))
+        assertEquals("找不到這位學員", rider3DFocusErrorMessage(0x02000))
+        assertEquals("找不到這位學員", rider3DFocusErrorMessage(8192))
+        assertEquals("3D 連線異常", rider3DFocusErrorMessage(20))
+        assertEquals("3D 連線異常", rider3DFocusErrorMessage(null))
+
+        val rankErr = parseRider3DAckResponse("""{"ErrVer":1,"ErrPairs":[{"ErrCode":36869,"ErrMsg":null}],"Obj":null}""")
+        assertFalse(rankErr.isSuccess)
+        assertEquals(36869, rankErr.errorCode)
+        assertEquals("名次超過目前騎乘人數", rider3DFocusErrorMessage(rankErr.errorCode))
+        assertNull(parseRider3DAckResponse("""{"ErrVer":1,"ErrPairs":[{"ErrCode":0,"ErrMsg":null}],"Obj":null}""").errorCode)
+    }
+
+    @Test
     fun testSelectInitialRider3DSceneIdAndParseScenes() {
         val scenesJson = """{"ErrVer":1,"ErrPairs":[{"ErrCode":0,"ErrMsg":null}],"Obj":{"sceneInfos":[{"Id":"1","Name":"山林公路","Description":"森林"},{"Id":"2","Name":"海濱大道","Description":"海岸"}]}}"""
         val parsed = parseRider3DScenesResponse(scenesJson)

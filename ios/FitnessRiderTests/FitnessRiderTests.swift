@@ -2332,6 +2332,78 @@ final class FitnessRiderTests: XCTestCase {
         XCTAssertFalse(canSendRider3DViewCommand(isActiveInHud: true, hasStartedOnHost: true, hasStoppedOnHost: true))
     }
 
+    func testRider3DFocusCommandJson() throws {
+        let rankObj = try JSONSerialization.jsonObject(with: Data(buildRider3DUpdateWorkoutJson(command: "focusRank", focusRank: 2).utf8)) as? [String: Any]
+        XCTAssertEqual(rankObj?["command"] as? String, "focusrank")
+        XCTAssertEqual(rankObj?["focusRank"] as? String, "2")
+        XCTAssertEqual(rankObj?.count, 2)
+        let userObj = try JSONSerialization.jsonObject(with: Data(buildRider3DUpdateWorkoutJson(command: "focusUser", focusUserId: "0912345678").utf8)) as? [String: Any]
+        XCTAssertEqual(userObj?["command"] as? String, "focususer")
+        XCTAssertEqual(userObj?["focusUserId"] as? String, "0912345678")
+        XCTAssertEqual(userObj?.count, 2)
+        XCTAssertEqual(
+            rider3DUserTrainingInfosUrl("192.168.0.115"),
+            "http://192.168.0.115:8000/api/v1/fitnessrider3d/GetUserTrainingInfos"
+        )
+        XCTAssertNil(rider3DUserTrainingInfosUrl(""))
+    }
+
+    func testParseRider3DUserTrainingInfos() {
+        let body = #"{"ErrVer":1,"ErrPairs":[{"ErrCode":0,"ErrMsg":null}],"Obj":{"userTrainingInfos":[{"name":"小明","phone":"0911","imageUrl":"","status":"2","type":"x","rpm":80,"hr":120,"calorie":1.5,"sideForces":[],"rank":1,"deviceNo":"1"},{"name":"","phone":"0922","status":"2","rank":2,"deviceNo":3},{"phone":null}],"currentSeconds":159}}"#
+        let result = parseRider3DUserTrainingInfos(body)
+        XCTAssertTrue(result.isSuccess)
+        XCTAssertEqual(result.data, [
+            Rider3DRider(name: "小明", phone: "0911", deviceNo: "1"),
+            Rider3DRider(name: "", phone: "0922", deviceNo: "3"),
+            Rider3DRider(name: "", phone: "", deviceNo: "")
+        ])
+
+        let empty = parseRider3DUserTrainingInfos(#"{"ErrVer":1,"ErrPairs":[{"ErrCode":0,"ErrMsg":null}],"Obj":{"userTrainingInfos":[],"currentSeconds":0}}"#)
+        XCTAssertTrue(empty.isSuccess)
+        XCTAssertEqual(empty.data, [])
+
+        let noList = parseRider3DUserTrainingInfos(#"{"ErrVer":1,"ErrPairs":[{"ErrCode":0,"ErrMsg":null}],"Obj":{}}"#)
+        XCTAssertEqual(noList.data, [])
+
+        let failed = parseRider3DUserTrainingInfos(#"{"ErrVer":1,"ErrPairs":[{"ErrCode":20,"ErrMsg":"x"}],"Obj":null}"#)
+        XCTAssertFalse(failed.isSuccess)
+        XCTAssertEqual(failed.errorCode, 20)
+
+        XCTAssertFalse(parseRider3DUserTrainingInfos("not json").isSuccess)
+    }
+
+    func testRider3DFocusHelpers() {
+        XCTAssertEqual(rider3DFocusRankOptions(userCount: 0), [])
+        XCTAssertEqual(rider3DFocusRankOptions(userCount: -1), [])
+        XCTAssertEqual(rider3DFocusRankOptions(userCount: 3), [1, 2, 3])
+
+        XCTAssertEqual(clampedRider3DFocusRank(0, userCount: 5), 1)
+        XCTAssertEqual(clampedRider3DFocusRank(-3, userCount: 5), 1)
+        XCTAssertEqual(clampedRider3DFocusRank(4, userCount: 5), 4)
+        XCTAssertEqual(clampedRider3DFocusRank(9, userCount: 5), 5)
+        XCTAssertEqual(clampedRider3DFocusRank(4, userCount: 0), 1)
+
+        func rider(_ deviceNo: String) -> Rider3DRider {
+            Rider3DRider(name: "", phone: "p\(deviceNo)", deviceNo: deviceNo)
+        }
+        let sorted = rider3DRidersSortedByDeviceNo([rider(""), rider("10"), rider("B"), rider("2"), rider(" 1 "), rider("A"), rider("2")])
+        XCTAssertEqual(sorted.map { $0.deviceNo }, [" 1 ", "2", "2", "10", "A", "B", ""])
+        XCTAssertEqual(rider3DRidersSortedByDeviceNo([]), [])
+
+        XCTAssertEqual(rider3DFocusErrorMessage(errorCode: 0x09005), "名次超過目前騎乘人數")
+        XCTAssertEqual(rider3DFocusErrorMessage(errorCode: 36869), "名次超過目前騎乘人數")
+        XCTAssertEqual(rider3DFocusErrorMessage(errorCode: 0x02000), "找不到這位學員")
+        XCTAssertEqual(rider3DFocusErrorMessage(errorCode: 8192), "找不到這位學員")
+        XCTAssertEqual(rider3DFocusErrorMessage(errorCode: 20), "3D 連線異常")
+        XCTAssertEqual(rider3DFocusErrorMessage(errorCode: nil), "3D 連線異常")
+
+        let rankErr = parseRider3DAckResponse(#"{"ErrVer":1,"ErrPairs":[{"ErrCode":36869,"ErrMsg":null}],"Obj":null}"#)
+        XCTAssertFalse(rankErr.isSuccess)
+        XCTAssertEqual(rankErr.errorCode, 36869)
+        XCTAssertEqual(rider3DFocusErrorMessage(errorCode: rankErr.errorCode), "名次超過目前騎乘人數")
+        XCTAssertNil(parseRider3DAckResponse(#"{"ErrVer":1,"ErrPairs":[{"ErrCode":0,"ErrMsg":null}],"Obj":null}"#).errorCode)
+    }
+
     func testRider3DStepCommandsAndExitCommand() {
         let cue1 = Rider3DCueSnapshot(segmentIndex: 0, cueId: "cue1", targetRpm: 85, intensityZone: 2, posture: .seatedFlat)
         let cue2 = Rider3DCueSnapshot(segmentIndex: 0, cueId: "cue2", targetRpm: 65, intensityZone: 4, posture: .standingClimb)

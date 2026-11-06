@@ -10,6 +10,8 @@ import java.net.URL
 import java.net.URLEncoder
 
 const val RIDER3D_DEFAULT_PORT = 8000
+const val RIDER3D_ERR_OUT_OF_RANK_NO = 0x09005
+const val RIDER3D_ERR_ACCOUNT_NOT_EXIST = 0x02000
 
 data class Rider3DStage(
     val stage: String,
@@ -43,12 +45,21 @@ data class Rider3DCommandSpec(
     val targetRpm: Int? = null,
     val intensityZone: Int? = null,
     val posture: PostureType? = null,
-    val rpmView: Boolean? = null
+    val rpmView: Boolean? = null,
+    val focusRank: Int? = null,
+    val focusUserId: String? = null
+)
+
+data class Rider3DRider(
+    val name: String,
+    val phone: String,
+    val deviceNo: String
 )
 
 data class Rider3DCallResult<T>(
     val data: T? = null,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val errorCode: Int? = null
 ) {
     val isSuccess: Boolean get() = data != null && errorMessage == null
 }
@@ -118,6 +129,11 @@ fun rider3DScenesUrl(hostInput: String): String? {
     return "$base/api/v1/fitnessrider3d/GetSceneInfos"
 }
 
+fun rider3DUserTrainingInfosUrl(hostInput: String): String? {
+    val base = normalizedRider3DBaseUrl(hostInput) ?: return null
+    return "$base/api/v1/fitnessrider3d/GetUserTrainingInfos"
+}
+
 fun rider3DPostureCode(posture: PostureType): String = when (posture) {
     PostureType.SEATED_FLAT -> "0"
     PostureType.SEATED_CLIMB -> "1"
@@ -183,7 +199,9 @@ fun buildRider3DUpdateWorkoutJson(
     posture: PostureType? = null,
     trap: Boolean = false,
     groupRide: Boolean = false,
-    rpmView: Boolean = false
+    rpmView: Boolean = false,
+    focusRank: Int = 1,
+    focusUserId: String = ""
 ): String {
     val cmd = command.trim().lowercase()
     val obj = JSONObject()
@@ -199,6 +217,8 @@ fun buildRider3DUpdateWorkoutJson(
             obj.put("posture", rider3DPostureCode(posture ?: PostureType.SEATED_FLAT))
         }
         "rpmview" -> obj.put("rpmView", rpmView)
+        "focusrank" -> obj.put("focusRank", focusRank.toString())
+        "focususer" -> obj.put("focusUserId", focusUserId)
     }
     return obj.toString()
 }
@@ -312,6 +332,34 @@ fun rider3DStepCommands(
     return Pair(nextState, cmds)
 }
 
+fun rider3DFocusRankOptions(userCount: Int): List<Int> =
+    if (userCount > 0) (1..userCount).toList() else emptyList()
+
+fun clampedRider3DFocusRank(value: Int, userCount: Int): Int =
+    value.coerceIn(1, maxOf(1, userCount))
+
+fun rider3DRidersSortedByDeviceNo(riders: List<Rider3DRider>): List<Rider3DRider> =
+    riders.sortedWith(
+        compareBy<Rider3DRider>(
+            {
+                val trimmed = it.deviceNo.trim()
+                when {
+                    trimmed.isEmpty() -> 2
+                    trimmed.toLongOrNull() != null -> 0
+                    else -> 1
+                }
+            },
+            { it.deviceNo.trim().toLongOrNull() ?: 0L },
+            { it.deviceNo.trim() }
+        )
+    )
+
+fun rider3DFocusErrorMessage(errorCode: Int?): String = when (errorCode) {
+    RIDER3D_ERR_OUT_OF_RANK_NO -> "名次超過目前騎乘人數"
+    RIDER3D_ERR_ACCOUNT_NOT_EXIST -> "找不到這位學員"
+    else -> "3D 連線異常"
+}
+
 fun rider3DCommandOnHudExit(hasStoppedOnHost: Boolean): String? =
     if (hasStoppedOnHost) null else "exit"
 
@@ -326,6 +374,12 @@ private fun validateRider3DEnvelope(root: JSONObject): String? {
         return if (errMsg.isNotEmpty()) "主機錯誤：$errMsg (ErrCode $errCode)" else "主機錯誤 (ErrCode $errCode)"
     }
     return null
+}
+
+private fun rider3DEnvelopeErrCode(root: JSONObject): Int? {
+    val firstErr = root.optJSONArray("ErrPairs")?.optJSONObject(0) ?: return null
+    val errCode = firstErr.optInt("ErrCode", 0)
+    return if (errCode != 0) errCode else null
 }
 
 fun parseRider3DStageResponse(body: String): Rider3DCallResult<Rider3DStage> {
@@ -372,11 +426,31 @@ fun parseRider3DScenesResponse(body: String): Rider3DCallResult<List<Rider3DScen
     }
 }
 
+fun parseRider3DUserTrainingInfos(body: String): Rider3DCallResult<List<Rider3DRider>> {
+    return try {
+        val root = JSONObject(body)
+        val err = validateRider3DEnvelope(root)
+        if (err != null) return Rider3DCallResult(errorMessage = err, errorCode = rider3DEnvelopeErrCode(root))
+        val obj = root.optJSONObject("Obj") ?: return Rider3DCallResult(errorMessage = "主機未回傳學員資料")
+        val arr = obj.optJSONArray("userTrainingInfos") ?: JSONArray()
+        fun text(item: JSONObject, key: String): String =
+            if (item.isNull(key)) "" else item.optString(key, "").trim()
+        val riders = mutableListOf<Rider3DRider>()
+        for (i in 0 until arr.length()) {
+            val item = arr.optJSONObject(i) ?: continue
+            riders.add(Rider3DRider(name = text(item, "name"), phone = text(item, "phone"), deviceNo = text(item, "deviceNo")))
+        }
+        Rider3DCallResult(data = riders)
+    } catch (e: Exception) {
+        Rider3DCallResult(errorMessage = "主機回應格式錯誤")
+    }
+}
+
 fun parseRider3DAckResponse(body: String): Rider3DCallResult<Boolean> {
     return try {
         val root = JSONObject(body)
         val err = validateRider3DEnvelope(root)
-        if (err != null) return Rider3DCallResult(errorMessage = err)
+        if (err != null) return Rider3DCallResult(errorMessage = err, errorCode = rider3DEnvelopeErrCode(root))
         Rider3DCallResult(data = true)
     } catch (e: Exception) {
         Rider3DCallResult(errorMessage = "主機回應格式錯誤")
@@ -411,6 +485,14 @@ object Rider3DClient {
         return parseRider3DScenesResponse(body)
     }
 
+    suspend fun fetchUserTrainingInfos(hostInput: String, timeoutMs: Int = 2000): Rider3DCallResult<List<Rider3DRider>> {
+        val urlString = rider3DUserTrainingInfosUrl(hostInput)
+            ?: return Rider3DCallResult(errorMessage = "請輸入有效的主機 IP 或 IP:Port")
+        val rawResult = httpGet(urlString, timeoutMs)
+        val body = rawResult.data ?: return Rider3DCallResult(errorMessage = rawResult.errorMessage)
+        return parseRider3DUserTrainingInfos(body)
+    }
+
     suspend fun enterTraining(
         hostInput: String,
         classId: String,
@@ -436,7 +518,9 @@ object Rider3DClient {
             targetRpm = spec.targetRpm,
             intensityZone = spec.intensityZone,
             posture = spec.posture,
-            rpmView = spec.rpmView ?: false
+            rpmView = spec.rpmView ?: false,
+            focusRank = spec.focusRank ?: 1,
+            focusUserId = spec.focusUserId ?: ""
         )
         val urlString = rider3DUpdateWorkoutUrl(hostInput, payload)
             ?: return Rider3DCallResult(errorMessage = "請輸入有效的主機 IP 或 IP:Port")
