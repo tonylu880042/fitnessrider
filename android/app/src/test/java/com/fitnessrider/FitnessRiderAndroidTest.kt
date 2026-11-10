@@ -10,6 +10,7 @@ import com.fitnessrider.audio.StreamingPreviousAction
 import com.fitnessrider.audio.StreamingSessionCandidate
 import com.fitnessrider.audio.estimatedPlaybackPositionMs
 import com.fitnessrider.audio.isDecodeStalled
+import com.fitnessrider.audio.isPlaybackStalled
 import com.fitnessrider.audio.sanitizedStreamingDurationMs
 import com.fitnessrider.audio.segmentIndexForNowPlaying
 import com.fitnessrider.audio.selectStreamingSessionIndex
@@ -2796,5 +2797,12 @@ class FitnessRiderAndroidTest {
         assertEquals(1.0f, com.fitnessrider.ui.components.intensityBarHeightFraction(5), 0.0001f)
         assertEquals(0.2f, com.fitnessrider.ui.components.intensityBarHeightFraction(0), 0.0001f)
         assertEquals(1.0f, com.fitnessrider.ui.components.intensityBarHeightFraction(9), 0.0001f)
+    }
+
+    @Test
+    fun testPlaybackStallNeedsThreeSecondsOfFrozenPosition() {
+        assertFalse(isPlaybackStalled(0))
+        assertFalse(isPlaybackStalled(29))
+        assertTrue(isPlaybackStalled(30))
     }
 }

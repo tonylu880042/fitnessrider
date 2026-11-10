@@ -3,6 +3,7 @@ package com.fitnessrider.audio
 import android.content.Context
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.fitnessrider.data.ClassRepository
@@ -13,6 +14,7 @@ import com.fitnessrider.model.WorkoutSegment
 import com.fitnessrider.model.isStreamingSegment
 import com.fitnessrider.model.shouldCorrectDuration
 import com.fitnessrider.model.withRecalculatedTotals
+import com.google.firebase.crashlytics.FirebaseCrashlytics
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -129,6 +131,10 @@ class CrossfadeFinishCoordinator(startSegmentIndex: Int = 0) {
 
 val PLAYBACK_RATE_RANGE = 0.80..1.20
 
+const val STALL_REPORT_TICKS = 30
+
+fun isPlaybackStalled(unchangedPositionTicks: Int): Boolean = unchangedPositionTicks >= STALL_REPORT_TICKS
+
 class AudioEngineManager(private val context: Context) {
     private val playerA: ExoPlayer = ExoPlayer.Builder(context).build()
     private val playerB: ExoPlayer = ExoPlayer.Builder(context).build()
@@ -178,6 +184,9 @@ class AudioEngineManager(private val context: Context) {
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 
     private var lastBeepSecond = -1
+    private var lastObservedPositionMs = -1L
+    private var unchangedPositionTicks = 0
+    private var stallReportedForSegment = -1
 
     private var manualTailPlayerIndex: Int? = null
     private var manualTailDuration: Double = 0.0
@@ -186,6 +195,14 @@ class AudioEngineManager(private val context: Context) {
 
     private fun manualTailPlayerOrNull(): ExoPlayer? =
         manualTailPlayerIndex?.let { if (it == 0) playerA else playerB }
+
+    private fun breadcrumb(message: String) {
+        FirebaseCrashlytics.getInstance().log(
+            "$message | seg=${_currentSegmentIndex.value} active=$activePlayerIndex rate=${_currentRate.value} " +
+                "pos=${"%.1f".format(_currentOffsetSeconds.value)}/${"%.1f".format(_currentDurationSeconds.value)} " +
+                "playing=${_isPlaying.value} xfade=${_isCrossfading.value} tail=$manualTailPlayerIndex"
+        )
+    }
 
     init {
         setupPlayerListener(playerA, 0)
@@ -205,7 +222,13 @@ class AudioEngineManager(private val context: Context) {
                 }
             }
 
+            override fun onPlayerError(error: PlaybackException) {
+                breadcrumb("playerError player=$playerIndex code=${error.errorCodeName}")
+                FirebaseCrashlytics.getInstance().recordException(error)
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
+                breadcrumb("playbackState player=$playerIndex state=$playbackState")
                 if (playbackState == Player.STATE_ENDED) {
                     handleTrackEnded(playerIndex)
                 }
@@ -214,6 +237,7 @@ class AudioEngineManager(private val context: Context) {
     }
 
     fun loadClass(workoutClass: WorkoutClass, startIndex: Int = 0) {
+        breadcrumb("loadClass segments=${workoutClass.segments.size} start=$startIndex")
         currentClass = workoutClass
         val clampedIndex = startIndex.coerceIn(0, (workoutClass.segments.size - 1).coerceAtLeast(0))
         crossfadeCoordinator.beginNewClass(clampedIndex)
@@ -244,6 +268,7 @@ class AudioEngineManager(private val context: Context) {
     }
 
     fun play() {
+        breadcrumb("play")
         if (currentSegment != null) {
             val hasAudio = currentSegment?.musicFileName?.isNotBlank() == true &&
                 MusicSource.exists(context, repository, currentSegment!!.musicFileName)
@@ -262,6 +287,7 @@ class AudioEngineManager(private val context: Context) {
     }
 
     fun pause() {
+        breadcrumb("pause")
         activePlayer.pause()
         if (_isCrossfading.value) {
             incomingPlayer.pause()
@@ -276,6 +302,7 @@ class AudioEngineManager(private val context: Context) {
     }
 
     fun seekTo(seconds: Double) {
+        breadcrumb("seekTo $seconds")
         cancelCrossfade()
         clearManualTail()
         val clamped = seconds.coerceIn(0.0, _currentDurationSeconds.value)
@@ -297,6 +324,7 @@ class AudioEngineManager(private val context: Context) {
     fun setRate(rate: Double) {
         val clamped = (rate.coerceIn(PLAYBACK_RATE_RANGE) * 100).roundToInt() / 100.0
         _currentRate.value = clamped
+        breadcrumb("setRate requested=$rate")
         activePlayer.playbackParameters = PlaybackParameters(clamped.toFloat(), 1.0f)
     }
 
@@ -325,6 +353,7 @@ class AudioEngineManager(private val context: Context) {
         val c = currentClass ?: return
         if (index !in c.segments.indices) return
 
+        breadcrumb("jumpToSegment target=$index")
         val targetSegment = c.segments[index]
         val fadeDuration = CrossfadeCalculator.manualJumpFadeDuration(
             requestedDuration = settings.crossfadeDurationSeconds,
@@ -485,6 +514,7 @@ class AudioEngineManager(private val context: Context) {
         val nextIndex = crossfadeCoordinator.currentSegmentIndex + 1
         if (nextIndex >= c.segments.size) return
 
+        breadcrumb("startCrossfade duration=$effectiveDuration")
         crossfadeCoordinator.startCrossfade()
         _isCrossfading.value = true
         val nextSegment = c.segments[nextIndex]
@@ -529,6 +559,7 @@ class AudioEngineManager(private val context: Context) {
             newPlayer.volume = 1.0f
         }
         if (!didFinish) return
+        breadcrumb("finishCrossfade")
 
         _isCrossfading.value = false
         _currentSegmentIndex.value = crossfadeCoordinator.currentSegmentIndex
@@ -558,6 +589,7 @@ class AudioEngineManager(private val context: Context) {
 
     private fun handleTrackEnded(endedPlayerIndex: Int) {
         if (!crossfadeCoordinator.shouldHandleTrackEnded(endedPlayerIndex)) return
+        breadcrumb("trackEnded player=$endedPlayerIndex")
 
         if (crossfadeCoordinator.isCrossfading) {
             val effectiveCrossfade = CrossfadeCalculator.effectiveDuration(
@@ -608,6 +640,7 @@ class AudioEngineManager(private val context: Context) {
 
                 _currentOffsetSeconds.value = currentSec
                 _currentDurationSeconds.value = totalSec
+                reportStallIfNeeded()
                 if (activePlayer.mediaItemCount > 0) {
                     correctSegmentDurationIfNeeded(activePlayer.duration)
                 }
@@ -666,6 +699,22 @@ class AudioEngineManager(private val context: Context) {
             segments = workoutClass.segments.toMutableList().also { it[index] = segment.copy(durationMs = correctedDuration) }
         ).withRecalculatedTotals()
         scope.launch(Dispatchers.IO) { repository.updateSegmentTrack(segment.id, correctedDuration, null) }
+    }
+
+    private fun reportStallIfNeeded() {
+        if (activePlayer.mediaItemCount == 0) {
+            unchangedPositionTicks = 0
+            return
+        }
+        val positionMs = activePlayer.currentPosition
+        unchangedPositionTicks = if (positionMs == lastObservedPositionMs) unchangedPositionTicks + 1 else 0
+        lastObservedPositionMs = positionMs
+        val segmentIndex = _currentSegmentIndex.value
+        if (isPlaybackStalled(unchangedPositionTicks) && stallReportedForSegment != segmentIndex) {
+            stallReportedForSegment = segmentIndex
+            breadcrumb("stall state=${activePlayer.playbackState} isPlaying=${activePlayer.isPlaying} error=${activePlayer.playerError?.errorCodeName}")
+            FirebaseCrashlytics.getInstance().recordException(IllegalStateException("Audio position stalled while HUD is playing"))
+        }
     }
 
     private fun stopProgressTracking() {

@@ -58,6 +58,10 @@ export default function PrivacyPolicy() {
                 <strong className="text-zinc-200">其他音樂 App 的「正在播放」資訊（僅限 Android，選用）：</strong>
                 若您在 Android 設定中授予 FitnessRider「通知存取權」，App 會在您的設備本機讀取 Spotify、KKBOX 等其他音樂 App 目前播放的曲名、長度與播放進度，用來讓課堂畫面跟上實際播放的歌曲，並可從課堂畫面控制該音樂 App 的播放、暫停與切歌。<strong>這些資訊只在您的設備本機使用，不會上傳至伺服器，也不會與任何第三方分享</strong>。只有兩種情況會把曲名或長度存進您本機的課表：您按下「帶入正在播放的歌」時，以及課表中同名曲目的長度與實際不符、由 App 自動校正時。我們不會讀取或儲存任何通知內容。您可隨時在系統設定中撤銷此權限，撤銷後相關功能自動停用，其餘功能不受影響。
               </li>
+              <li>
+                <strong className="text-zinc-200">當機與播放異常診斷（Firebase Crashlytics）：</strong>
+                當 App 當機、無回應或課堂播放中音樂異常停止時，App 會透過 Google 的 Firebase Crashlytics 傳送診斷報告，內容包含錯誤發生位置、設備型號、作業系統版本、App 版本、一組隨機產生的安裝識別碼，以及發生前的播放操作紀錄（例如第幾首、播放速度、播放進度）。<strong>報告不包含曲名、音樂檔案、課表內容或您的帳號資料</strong>，僅用於找出並修正程式錯誤。
+              </li>
             </ul>
           </section>
 

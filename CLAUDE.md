@@ -872,3 +872,15 @@ U3 調大的基準值在客戶平板上反而被縮小。
 - **清單自動捲動（2026-10-20 教練回報「播了很多首後不知在哪兒」）**：每次換段（自然播完、手動換曲皆同）與關閉搜尋時，
   左側清單捲到「上一首在最上面、目前曲目在第二列」；搜尋開著時不捲。雙端同名純函式 `playlistAutoScrollTarget(currentIndex, isSearchOpen)`。
   教練手動往下捲看歌時，下一次換段會被拉回目前曲目——這是刻意的，換段間隔是幾分鐘，不做「使用者捲動後暫停自動捲動」。
+
+## 開發清單：Crashlytics 追蹤「降速時當掉、聲音消失」（2026-11-10，測試者回報）
+
+模擬器重現不出來（連按 −2%、滑動降速、crossfade／換曲途中降速都正常），所以先加診斷再決定修法。
+**Tony 2026-11-10 定案：Android 先上，iOS 等 Firebase 主控台建好 iOS App（`app.fitnessrider.coach`）並提供 `GoogleService-Info.plist` 後再補**——這是暫時的平台落差，不是例外。
+
+- Android `AudioEngineManager`：`breadcrumb()` 記錄變速、換曲、播放／暫停、crossfade、seek、播放器狀態（只記索引／速率／進度，**不記曲名**，隱私權政策是這樣寫的）；
+  `onPlayerError` 以 non-fatal 回報（之前完全沒處理，播放器出錯會無聲且無紀錄）；
+  HUD 播放中但播放器位置連續 3 秒不動（`isPlaybackStalled`）→ 每首最多一次 non-fatal「Audio position stalled」。
+- Crashlytics 在 debug 版也開著：Firebase 發給測試者的就是 debug 版，關掉就收不到。
+- iOS 補上時一併看：引擎沒有處理 `AVAudioEngineConfigurationChange`／音訊中斷，引擎停掉後 `jumpToSegment`／`seek`／`startCrossfade` 直接
+  `playerNode.play()` 會丟 NSException 閃退，`play()` 以外都沒檢查 `audioEngine.isRunning`——這是目前最可疑的 iOS 根因。
