@@ -64,6 +64,7 @@ import com.fitnessrider.audio.AudioEngineManager
 import com.fitnessrider.audio.HapticFeedbackManager
 import com.fitnessrider.audio.NOW_PLAYING_AUTH_CHECK_MS
 import com.fitnessrider.audio.RESYNC_COOLDOWN_MS
+import com.fitnessrider.audio.SoundEffectPlayer
 import com.fitnessrider.audio.StreamingPreviousAction
 import com.fitnessrider.audio.StreamingSessionMonitor
 import com.fitnessrider.audio.normalizedTrackTitle
@@ -80,8 +81,13 @@ import com.fitnessrider.model.Rider3DCommandSpec
 import com.fitnessrider.model.Rider3DCueSnapshot
 import com.fitnessrider.model.Rider3DRider
 import com.fitnessrider.model.Rider3DSyncState
+import com.fitnessrider.model.SoundEffectCategory
+import com.fitnessrider.model.SoundEffectLibrary
 import com.fitnessrider.model.WorkoutClass
 import com.fitnessrider.model.WorkoutCue
+import com.fitnessrider.model.soundEffectDisplayTitle
+import com.fitnessrider.model.soundEffectEmoji
+import com.fitnessrider.model.sortedSoundEffects
 import com.fitnessrider.model.canSendRider3DViewCommand
 import com.fitnessrider.model.isRider3DActive
 import com.fitnessrider.model.isRider3DSceneReady
@@ -215,6 +221,7 @@ fun WorkoutHUDScreen(
             activity?.requestedOrientation = hudRequestedOrientation(false)
             activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             audioManager.pause()
+            audioManager.stopAllSoundEffects()
         }
     }
 
@@ -361,6 +368,8 @@ fun WorkoutHUDScreen(
     val currentOffsetSec by audioManager.currentOffsetSeconds.collectAsState()
     val currentDurationSec by audioManager.currentDurationSeconds.collectAsState()
     val currentSegmentIndex by audioManager.currentSegmentIndex.collectAsState()
+    val activeSoundEffectBanner by audioManager.lastTriggeredSoundEffect.collectAsState()
+    var isShowingSoundboardPanel by remember { mutableStateOf(false) }
 
     var isDrawerOpen by remember { mutableStateOf(true) }
     var isPlaylistSearchOpen by remember { mutableStateOf(false) }
@@ -587,6 +596,32 @@ fun WorkoutHUDScreen(
             },
             trailing = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (isShowingSoundboardPanel) AccentOrange else Color.White.copy(alpha = 0.2f),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { isShowingSoundboardPanel = !isShowingSoundboardPanel }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.MusicNote,
+                                contentDescription = "現場音效盤",
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "音效",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            )
+                        }
+                    }
                     if (rider3dEnabledInHud) {
                         TextButton(
                             onClick = { isShowingRider3DViewPanel = true },
@@ -1250,6 +1285,44 @@ fun WorkoutHUDScreen(
                     }
                 }
             }
+
+            activeSoundEffectBanner?.let { bannerEffect ->
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 10.dp),
+                    shape = RoundedCornerShape(20.dp),
+                    color = AccentOrange,
+                    shadowElevation = 4.dp
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(soundEffectEmoji(bannerEffect.effectId), fontSize = (16 * s).sp)
+                        Text(
+                            text = "播放中：${soundEffectDisplayTitle(bannerEffect)}",
+                            fontSize = (14 * s).sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            if (isShowingSoundboardPanel) {
+                LiveSoundboardOverlay(
+                    scale = s,
+                    scheduledEffects = activeSegment?.soundEffects.orEmpty(),
+                    onTriggerEffect = { audioManager.playSoundEffect(it) },
+                    onTriggerPreset = { audioManager.playPresetSoundEffect(it) },
+                    onTriggerCustom = { audioManager.playCustomSoundEffect(it) },
+                    onStopAll = { audioManager.stopAllSoundEffects() },
+                    onDismiss = { isShowingSoundboardPanel = false }
+                )
+            }
         }
 
         if (isShowingPostureInfo && activeCue != null) {
@@ -1822,6 +1895,219 @@ private fun Rider3DViewPanelBody(
                 HorizontalDivider(color = CardBorder)
                 riderHeader()
                 riderGrid()
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveSoundboardOverlay(
+    scale: Float,
+    scheduledEffects: List<com.fitnessrider.model.WorkoutSoundEffect>,
+    onTriggerEffect: (com.fitnessrider.model.WorkoutSoundEffect) -> Unit,
+    onTriggerPreset: (String) -> Unit,
+    onTriggerCustom: (String) -> Unit,
+    onStopAll: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val customFiles = remember { SoundEffectPlayer(context).listCustomFiles() }
+    val orderedScheduled = remember(scheduledEffects) { sortedSoundEffects(scheduledEffects) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.35f))
+            .clickable(onClick = onDismiss),
+        contentAlignment = Alignment.Center
+    ) {
+        Card(
+            modifier = Modifier
+                .fillMaxWidth(0.86f)
+                .widthIn(max = 860.dp)
+                .heightIn(max = 560.dp)
+                .pointerInput(Unit) { detectTapGestures { } },
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = CanvasWhite),
+            border = BorderStroke(1.dp, CardBorder)
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(CardHeaderBackground)
+                        .padding(horizontal = 18.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("🎛️", fontSize = (20 * scale).sp)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "現場音效盤",
+                        fontSize = (18 * scale).sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                    TextButton(onClick = onStopAll) {
+                        Text(
+                            text = "停止音效",
+                            color = AccentRed,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = (14 * scale).sp
+                        )
+                    }
+                    TextButton(onClick = onDismiss) {
+                        Text(
+                            text = "關閉",
+                            color = TopBarGreenDark,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = (14 * scale).sp
+                        )
+                    }
+                }
+                HorizontalDivider(color = CardBorder)
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (orderedScheduled.isNotEmpty()) {
+                        Text(
+                            text = "本段預設音效",
+                            fontSize = (13 * scale).sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TextSecondary
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            orderedScheduled.take(4).forEach { effect ->
+                                val sec = effect.offsetMs / 1000
+                                SoundboardPadCard(
+                                    emoji = soundEffectEmoji(effect.effectId),
+                                    title = soundEffectDisplayTitle(effect),
+                                    subtitle = String.format("%02d:%02d", sec / 60, sec % 60),
+                                    accentColor = TopBarGreenDark,
+                                    scale = scale,
+                                    onClick = { onTriggerEffect(effect) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+
+                    listOf(
+                        SoundEffectCategory.MOTIVATION,
+                        SoundEffectCategory.COUNTDOWN,
+                        SoundEffectCategory.FUN
+                    ).forEach { category ->
+                        Text(
+                            text = category.localizedTitle,
+                            fontSize = (13 * scale).sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TextSecondary
+                        )
+                        SoundEffectLibrary.presets(category).chunked(4).forEach { rowPresets ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                rowPresets.forEach { preset ->
+                                    SoundboardPadCard(
+                                        emoji = preset.emoji,
+                                        title = preset.title,
+                                        subtitle = null,
+                                        accentColor = AccentOrange,
+                                        scale = scale,
+                                        onClick = { onTriggerPreset(preset.id) },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                repeat(4 - rowPresets.size) { Spacer(modifier = Modifier.weight(1f)) }
+                            }
+                        }
+                    }
+
+                    if (customFiles.isNotEmpty()) {
+                        Text(
+                            text = SoundEffectCategory.CUSTOM.localizedTitle,
+                            fontSize = (13 * scale).sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TextSecondary
+                        )
+                        customFiles.chunked(4).forEach { rowFiles ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                rowFiles.forEach { fileName ->
+                                    val dotIdx = fileName.lastIndexOf('.')
+                                    val title = if (dotIdx > 0) fileName.substring(0, dotIdx) else fileName
+                                    SoundboardPadCard(
+                                        emoji = "🔊",
+                                        title = title,
+                                        subtitle = null,
+                                        accentColor = AccentBlue,
+                                        scale = scale,
+                                        onClick = { onTriggerCustom(fileName) },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                repeat(4 - rowFiles.size) { Spacer(modifier = Modifier.weight(1f)) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SoundboardPadCard(
+    emoji: String,
+    title: String,
+    subtitle: String?,
+    accentColor: Color,
+    scale: Float,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .heightIn(min = (68 * scale).dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(12.dp),
+        color = accentColor.copy(alpha = 0.10f),
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.6f))
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(emoji, fontSize = (22 * scale).sp)
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = title,
+                fontSize = (13 * scale).sp,
+                fontWeight = FontWeight.Bold,
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    fontSize = (11 * scale).sp,
+                    fontFamily = FontFamily.Monospace,
+                    color = accentColor
+                )
             }
         }
     }

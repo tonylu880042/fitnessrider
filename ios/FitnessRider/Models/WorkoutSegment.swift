@@ -11,6 +11,11 @@ public struct WorkoutSegment: Identifiable, Codable, Equatable, Sendable {
     public var playbackRate: Double
     public var intensityZone: Int
     public var cues: [WorkoutCue]
+    public var soundEffects: [WorkoutSoundEffect]
+
+    private enum CodingKeys: String, CodingKey {
+        case id, classId, orderIndex, title, musicFileName, durationMs, baseBpm, playbackRate, intensityZone, cues, soundEffects
+    }
 
     public var effectiveBpm: Double {
         return baseBpm * playbackRate
@@ -33,7 +38,8 @@ public struct WorkoutSegment: Identifiable, Codable, Equatable, Sendable {
         baseBpm: Double = 128.0,
         playbackRate: Double = 1.0,
         intensityZone: Int = 2,
-        cues: [WorkoutCue] = []
+        cues: [WorkoutCue] = [],
+        soundEffects: [WorkoutSoundEffect] = []
     ) {
         self.id = id
         self.classId = classId
@@ -45,6 +51,22 @@ public struct WorkoutSegment: Identifiable, Codable, Equatable, Sendable {
         self.playbackRate = playbackRate
         self.intensityZone = intensityZone
         self.cues = cues
+        self.soundEffects = soundEffects
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decode(UUID.self, forKey: .id)
+        self.classId = try container.decode(UUID.self, forKey: .classId)
+        self.orderIndex = try container.decodeIfPresent(Int.self, forKey: .orderIndex) ?? 0
+        self.title = try container.decodeIfPresent(String.self, forKey: .title) ?? "未命名段落"
+        self.musicFileName = try container.decodeIfPresent(String.self, forKey: .musicFileName) ?? ""
+        self.durationMs = try container.decodeIfPresent(Int.self, forKey: .durationMs) ?? 300_000
+        self.baseBpm = try container.decodeIfPresent(Double.self, forKey: .baseBpm) ?? 128.0
+        self.playbackRate = try container.decodeIfPresent(Double.self, forKey: .playbackRate) ?? 1.0
+        self.intensityZone = try container.decodeIfPresent(Int.self, forKey: .intensityZone) ?? 2
+        self.cues = try container.decodeIfPresent([WorkoutCue].self, forKey: .cues) ?? []
+        self.soundEffects = try container.decodeIfPresent([WorkoutSoundEffect].self, forKey: .soundEffects) ?? []
     }
 }
 

@@ -4,6 +4,7 @@ public final class RiderClassArchiveService: Sendable {
     public static let shared = RiderClassArchiveService()
 
     private let musicDir = SQLiteDatabase.shared.musicDirectoryURL
+    private let soundEffectsDir = SQLiteDatabase.shared.soundEffectsDirectoryURL
 
     private init() {}
 
@@ -26,6 +27,18 @@ public final class RiderClassArchiveService: Sendable {
                     if !filesToPackage.contains(where: { $0.name == seg.musicFileName }) {
                         filesToPackage.append((name: seg.musicFileName, data: audioData))
                     }
+                }
+            }
+        }
+
+        let customSfxNames = Set(workoutClass.segments.flatMap { $0.soundEffects }.map { $0.customFileName }.filter { !$0.isEmpty })
+        for sfxFileName in customSfxNames {
+            let sfxURL = soundEffectsDir.appendingPathComponent(sfxFileName)
+            if FileManager.default.fileExists(atPath: sfxURL.path),
+               let sfxData = try? Data(contentsOf: sfxURL) {
+                let archiveEntryName = "sfx/\(sfxFileName)"
+                if !filesToPackage.contains(where: { $0.name == archiveEntryName }) {
+                    filesToPackage.append((name: archiveEntryName, data: sfxData))
                 }
             }
         }
@@ -53,12 +66,23 @@ public final class RiderClassArchiveService: Sendable {
         decoder.dateDecodingStrategy = .iso8601
         var workoutClass = Self.regenerateIds(for: try decoder.decode(WorkoutClass.self, from: jsonFile.data))
 
-        let audioFiles = extractedFiles.filter { $0.name != "workout_class.json" }
-        let nameMapping = resolveImportedFileNames(audioFiles)
+        let sfxFiles = extractedFiles
+            .filter { $0.name.hasPrefix("sfx/") }
+            .map { (name: String($0.name.dropFirst(4)), data: $0.data) }
+        let audioFiles = extractedFiles.filter { $0.name != "workout_class.json" && !$0.name.hasPrefix("sfx/") }
+        let nameMapping = resolveImportedFileNames(audioFiles, in: musicDir)
+        let sfxMapping = resolveImportedFileNames(sfxFiles, in: soundEffectsDir)
         workoutClass.segments = workoutClass.segments.map { seg in
             var updated = seg
             if let resolved = nameMapping[seg.musicFileName], resolved != seg.musicFileName {
                 updated.musicFileName = resolved
+            }
+            updated.soundEffects = seg.soundEffects.map { effect in
+                var eff = effect
+                if let resolvedSfx = sfxMapping[effect.customFileName], resolvedSfx != effect.customFileName {
+                    eff.customFileName = resolvedSfx
+                }
+                return eff
             }
             return updated
         }
@@ -85,6 +109,16 @@ public final class RiderClassArchiveService: Sendable {
                     reminders: cue.reminders
                 )
             }
+            let newEffects = seg.soundEffects.map { effect in
+                WorkoutSoundEffect(
+                    id: UUID(),
+                    segmentId: newSegmentId,
+                    offsetMs: effect.offsetMs,
+                    effectId: effect.effectId,
+                    title: effect.title,
+                    customFileName: effect.customFileName
+                )
+            }
             return WorkoutSegment(
                 id: newSegmentId,
                 classId: newClassId,
@@ -95,7 +129,8 @@ public final class RiderClassArchiveService: Sendable {
                 baseBpm: seg.baseBpm,
                 playbackRate: seg.playbackRate,
                 intensityZone: seg.intensityZone,
-                cues: newCues
+                cues: newCues,
+                soundEffects: newEffects
             )
         }
         return WorkoutClass(
@@ -110,14 +145,15 @@ public final class RiderClassArchiveService: Sendable {
         )
     }
 
-    func resolveImportedFileNames(_ files: [(name: String, data: Data)]) -> [String: String] {
-        var existingNames = Set((try? FileManager.default.contentsOfDirectory(atPath: musicDir.path)) ?? [])
+    func resolveImportedFileNames(_ files: [(name: String, data: Data)], in targetDir: URL? = nil) -> [String: String] {
+        let destinationDir = targetDir ?? musicDir
+        var existingNames = Set((try? FileManager.default.contentsOfDirectory(atPath: destinationDir.path)) ?? [])
         var mapping: [String: String] = [:]
-        let standardizedMusicPath = musicDir.standardizedFileURL.path
+        let standardizedDestPath = destinationDir.standardizedFileURL.path
 
         for file in files {
-            let requestedURL = musicDir.appendingPathComponent(file.name).standardizedFileURL
-            guard requestedURL.path.hasPrefix(standardizedMusicPath + "/") else {
+            let requestedURL = destinationDir.appendingPathComponent(file.name).standardizedFileURL
+            guard requestedURL.path.hasPrefix(standardizedDestPath + "/") else {
                 continue
             }
 
@@ -130,7 +166,7 @@ public final class RiderClassArchiveService: Sendable {
                 finalName = resolveUniqueMusicFileName(file.name, existingNames: existingNames)
             }
 
-            let finalURL = musicDir.appendingPathComponent(finalName)
+            let finalURL = destinationDir.appendingPathComponent(finalName)
             if !FileManager.default.fileExists(atPath: finalURL.path) {
                 try? file.data.write(to: finalURL)
             }

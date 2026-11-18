@@ -134,11 +134,15 @@ public final class AudioEngineManager: ObservableObject {
 
     @Published public private(set) var currentClass: WorkoutClass?
     public private(set) var currentSegment: WorkoutSegment?
+    @Published public private(set) var lastTriggeredSoundEffect: WorkoutSoundEffect?
 
     private var displayLinkTimer: Timer?
 
     private var lastTriggeredCueId: UUID?
     private var lastBeepSecond: Int = -1
+    private var lastSfxCheckOffsetMs: Int = -1
+    private var triggeredSfxIds: Set<UUID> = []
+    private var sfxBannerTask: Task<Void, Never>?
 
     private var manualTailDeckIndex: Int?
     private var manualTailDuration: Double = 0.0
@@ -154,6 +158,14 @@ public final class AudioEngineManager: ObservableObject {
         setupAudioSession()
         setupEngine()
         setupRemoteCommands()
+        SoundEffectPlayer.shared.onDuckingChanged = { [weak self] isDucking in
+            self?.audioEngine.mainMixerNode.outputVolume = isDucking ? 0.22 : 1.0
+        }
+    }
+
+    private func resetSoundEffectTriggerState(initialOffsetMs: Int = -1) {
+        lastSfxCheckOffsetMs = initialOffsetMs
+        triggeredSfxIds.removeAll()
     }
 
     private func setupAudioSession() {
@@ -220,6 +232,7 @@ public final class AudioEngineManager: ObservableObject {
             self.currentRate = rate
             self.currentDurationSeconds = deck.currentDurationSeconds
             self.currentOffsetSeconds = 0.0
+            resetSoundEffectTriggerState()
             updateNowPlayingInfo()
         }
     }
@@ -302,6 +315,7 @@ public final class AudioEngineManager: ObservableObject {
         let clampedSeconds = max(0, min(seconds, currentDurationSeconds))
         self.currentOffsetSeconds = clampedSeconds
         activeDeck.currentOffsetSeconds = clampedSeconds
+        resetSoundEffectTriggerState(initialOffsetMs: clampedSeconds <= 0 ? -1 : Int(clampedSeconds * 1000))
 
         if let _ = activeDeck.currentAudioFile {
             let targetSample = AVAudioFramePosition(clampedSeconds * activeDeck.sampleRate)
@@ -430,6 +444,7 @@ public final class AudioEngineManager: ObservableObject {
         currentDurationSeconds = newActiveDeck.currentDurationSeconds
         currentOffsetSeconds = elapsed
         newActiveDeck.currentOffsetSeconds = elapsed
+        resetSoundEffectTriggerState(initialOffsetMs: Int(elapsed * 1000))
 
         manualTailDeckIndex = oldActiveIndex
         manualTailDuration = effectiveCrossfade
@@ -547,6 +562,7 @@ public final class AudioEngineManager: ObservableObject {
             currentDurationSeconds = activeDeck.currentDurationSeconds
             currentOffsetSeconds = effectiveDuration
             activeDeck.currentOffsetSeconds = effectiveDuration
+            resetSoundEffectTriggerState(initialOffsetMs: Int(effectiveDuration * 1000))
             updateNowPlayingInfo()
         }
     }
@@ -647,6 +663,69 @@ public final class AudioEngineManager: ObservableObject {
         }
 
         checkUpcomingCueCountdown()
+        checkScheduledSoundEffects()
+    }
+
+    private func checkScheduledSoundEffects() {
+        guard let segment = currentSegment else { return }
+        let currentMs = Int(currentOffsetSeconds * 1000)
+        let matches = triggeredSoundEffects(
+            effects: segment.soundEffects,
+            previousOffsetMs: lastSfxCheckOffsetMs,
+            currentOffsetMs: currentMs,
+            triggeredIds: triggeredSfxIds
+        )
+        lastSfxCheckOffsetMs = currentMs
+        for effect in matches {
+            triggeredSfxIds.insert(effect.id)
+            playSoundEffect(effect)
+        }
+    }
+
+    public func playSoundEffect(_ effect: WorkoutSoundEffect) {
+        SoundEffectPlayer.shared.play(effect)
+        showTriggeredSoundEffectBanner(effect)
+    }
+
+    public func playPresetSoundEffect(_ effectId: String) {
+        guard let preset = SoundEffectLibrary.preset(id: effectId) else { return }
+        let effect = WorkoutSoundEffect(
+            segmentId: currentSegment?.id ?? UUID(),
+            offsetMs: Int(currentOffsetSeconds * 1000),
+            effectId: preset.id,
+            title: preset.title
+        )
+        playSoundEffect(effect)
+    }
+
+    public func playCustomSoundEffect(fileName: String) {
+        let cleanTitle = (fileName as NSString).deletingPathExtension
+        let effect = WorkoutSoundEffect(
+            segmentId: currentSegment?.id ?? UUID(),
+            offsetMs: Int(currentOffsetSeconds * 1000),
+            effectId: SoundEffectLibrary.customEffectId,
+            title: cleanTitle,
+            customFileName: fileName
+        )
+        playSoundEffect(effect)
+    }
+
+    public func stopAllSoundEffects() {
+        SoundEffectPlayer.shared.stopAll()
+        sfxBannerTask?.cancel()
+        lastTriggeredSoundEffect = nil
+    }
+
+    private func showTriggeredSoundEffectBanner(_ effect: WorkoutSoundEffect) {
+        lastTriggeredSoundEffect = effect
+        sfxBannerTask?.cancel()
+        let effectId = effect.id
+        sfxBannerTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 2_600_000_000)
+            if !Task.isCancelled && self.lastTriggeredSoundEffect?.id == effectId {
+                self.lastTriggeredSoundEffect = nil
+            }
+        }
     }
 
     private func checkUpcomingCueCountdown() {

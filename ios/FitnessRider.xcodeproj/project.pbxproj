@@ -9,7 +9,10 @@
 /* Begin PBXBuildFile section */
 		0339401E617850A7644430A6 /* WorkoutHUDView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2620A0A7B142FA00B0B33D36 /* WorkoutHUDView.swift */; };
 		06ECF1E137422CA156B2055C /* FitnessRiderTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21BB44E3E41EE897521C65E7 /* FitnessRiderTheme.swift */; };
+		07291BDB56B2B5D06456A5EB /* sfx_cheer.wav in Resources */ = {isa = PBXBuildFile; fileRef = 6DE877DBFF03608A3DD53A7C /* sfx_cheer.wav */; };
 		08707405102A3008693A649A /* CueAudioBeepPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 743FC840B94BAFDA571068E6 /* CueAudioBeepPlayer.swift */; };
+		0CF34C94EB3900B7C98B2643 /* sfx_bell.wav in Resources */ = {isa = PBXBuildFile; fileRef = 3F5052EF7ED1A3EEA4059AA8 /* sfx_bell.wav */; };
+		0D71F0E1C863772CD052C4E9 /* sfx_small_applause.wav in Resources */ = {isa = PBXBuildFile; fileRef = 7D1F76557A070753AE9EF3C5 /* sfx_small_applause.wav */; };
 		0F9F9158EE392A8CE334B2EC /* VersionLifecycleManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A56CFED0F3443C4AA32CD713 /* VersionLifecycleManager.swift */; };
 		0FD1D4DAB01CF34836FE1FB1 /* PaywallPricing.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD9733DC8C46DB10D2F0A909 /* PaywallPricing.swift */; };
 		11D9D263BDEE1690DDBAC4D3 /* VersionExpiredView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A63DA88175A690F978D9455C /* VersionExpiredView.swift */; };
@@ -17,14 +20,23 @@
 		13FDC3990E6FE0C5A739D0B8 /* HandPosition.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB5B98767E33F68C6567AB2C /* HandPosition.swift */; };
 		156087771BD525DE33AE0AEB /* ClassRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CF8EF81BE31942ACC0A3E4D /* ClassRepository.swift */; };
 		17CC464CD4CA188178C4BA58 /* WorkoutHUDView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2620A0A7B142FA00B0B33D36 /* WorkoutHUDView.swift */; };
+		19A3321E1848AF2FC3376264 /* sfx_stadium_cheer.wav in Resources */ = {isa = PBXBuildFile; fileRef = BB89741B9A61544C7863971E /* sfx_stadium_cheer.wav */; };
 		1A139F3EE634BD0C0A0F90EB /* PaywallPricing.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD9733DC8C46DB10D2F0A909 /* PaywallPricing.swift */; };
 		1B7562A96AA1D4A8B8A875B2 /* libsqlite3.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = B9540016F25DEC18089446E0 /* libsqlite3.tbd */; };
+		1BC2325272ECB92142907C4C /* sfx_whistle.wav in Resources */ = {isa = PBXBuildFile; fileRef = 81FA2430BBB261352D1F47D6 /* sfx_whistle.wav */; };
+		1D6DAF670F8C3C936D463D23 /* sfx_stadium_cheer.wav in Resources */ = {isa = PBXBuildFile; fileRef = BB89741B9A61544C7863971E /* sfx_stadium_cheer.wav */; };
+		1E63549CD1A7EA50335BA92B /* sfx_level_up.wav in Resources */ = {isa = PBXBuildFile; fileRef = 0F998A470A88E7B037D83FFD /* sfx_level_up.wav */; };
 		1F5A7CFC35F04172180EF7FE /* ExternalMusicFolderStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47B4A3FA576F862F60998BAE /* ExternalMusicFolderStore.swift */; };
+		256D93CEB65A317243D0EA0E /* sfx_heartbeat.wav in Resources */ = {isa = PBXBuildFile; fileRef = 35652E46853F80BFAE057623 /* sfx_heartbeat.wav */; };
 		2A6F3E6D8CA4BF65D132D48E /* SettingsBackupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61AF5915821D104ABB34CD73 /* SettingsBackupView.swift */; };
 		2B2D7D9A75049400DD2996C3 /* TapTempoDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FE3BFD9C9A6F79697C1A0B7 /* TapTempoDetector.swift */; };
+		2BDE493FC79729F9D31EE36D /* sfx_boing.wav in Resources */ = {isa = PBXBuildFile; fileRef = 77A6E4A0006C510B24894F6B /* sfx_boing.wav */; };
 		2CB0A7080D3BE040DED7EA09 /* TopNavBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = D113BD85C1082DDCF7F6B3DF /* TopNavBar.swift */; };
 		2D9634287CBAC104AF224967 /* CoachingReminderLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 239767BB16C6D5D042CBB20E /* CoachingReminderLibrary.swift */; };
 		2F3C9D0D0E57E47EB1265A1C /* WorkoutSegment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46B3E06E385637055E106E37 /* WorkoutSegment.swift */; };
+		2FDC9D735C44C3CD54AD6458 /* SoundEffectPickerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62B878FCCED6E9054D85BB97 /* SoundEffectPickerSheet.swift */; };
+		300A999D9785ED688400F083 /* sfx_success_chime.wav in Resources */ = {isa = PBXBuildFile; fileRef = B198B5128136FE5FC1884DF6 /* sfx_success_chime.wav */; };
+		326CD2B512A9625A65BD7248 /* sfx_bell.wav in Resources */ = {isa = PBXBuildFile; fileRef = 3F5052EF7ED1A3EEA4059AA8 /* sfx_bell.wav */; };
 		3BC2BD2DECB8D08E33C2D48B /* HandPositionBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18D6867C5B0E1D82F2132D97 /* HandPositionBadge.swift */; };
 		4275DF1B7D95B672AFFF7757 /* Assets3D.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 71ECF4CF414667D7C15DC6F8 /* Assets3D.xcassets */; };
 		44539CFDEB242255271A65AF /* AppVariant.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14BD73D3885C9C222BBABDEA /* AppVariant.swift */; };
@@ -33,14 +45,20 @@
 		48AEBA7DFA47DD5E178CE19B /* MusicSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32B5C651FDE0ADBE3FFB5279 /* MusicSource.swift */; };
 		49BBD04BD80A58F57E8B659E /* Rider3DClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C797F427F27B50F542A54C7 /* Rider3DClient.swift */; };
 		4A97804AEA342AE94F32C248 /* FitnessRiderTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21BB44E3E41EE897521C65E7 /* FitnessRiderTheme.swift */; };
+		4ADF772F6AB8A7414C9D8C8E /* SoundEffectLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96536344E1669A37765C76F6 /* SoundEffectLibrary.swift */; };
 		4C6EED118A1803012DE53BA5 /* CircleProgressBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3A489114CA189F05EF7C226 /* CircleProgressBar.swift */; };
 		516DE07C7EF9C3F41F473523 /* VersionExpiredView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A63DA88175A690F978D9455C /* VersionExpiredView.swift */; };
 		52FB471677D3FFFB4E4A3F52 /* SQLiteBackupService.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE803BA7F2F5F2C4055C80FC /* SQLiteBackupService.swift */; };
 		533803F750C7D78793BE01AB /* WaveformCanvasView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FC2FA700C3366446B089691 /* WaveformCanvasView.swift */; };
 		55A21C3D13D77679FF833741 /* DeviceTransferSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52E8EDB25C80101BFF55684F /* DeviceTransferSheet.swift */; };
+		56B1CDFC78BFAA0150F4437F /* sfx_applause.wav in Resources */ = {isa = PBXBuildFile; fileRef = 8E3EE491469438529E4FA06C /* sfx_applause.wav */; };
 		58507492178C6A241A6F23AE /* WorkoutCue.swift in Sources */ = {isa = PBXBuildFile; fileRef = 998E959DCF787BBF19BA2073 /* WorkoutCue.swift */; };
+		595A3907F1C5ECE0B5799292 /* sfx_drumroll.wav in Resources */ = {isa = PBXBuildFile; fileRef = BC80D1F32E21D755C5A7B537 /* sfx_drumroll.wav */; };
 		59B96E9684AE02A6BA6ACF58 /* CueEditorSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA526D599B28D6FC985A6C56 /* CueEditorSheet.swift */; };
+		5D5FD462FD1637FBEFE23AAA /* sfx_boing.wav in Resources */ = {isa = PBXBuildFile; fileRef = 77A6E4A0006C510B24894F6B /* sfx_boing.wav */; };
+		5EC76FC2CACEC14217790758 /* sfx_drumroll.wav in Resources */ = {isa = PBXBuildFile; fileRef = BC80D1F32E21D755C5A7B537 /* sfx_drumroll.wav */; };
 		606BAA5DC9CA94875F25E76D /* WaveformCanvasView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FC2FA700C3366446B089691 /* WaveformCanvasView.swift */; };
+		6348CA14413A77D6B815BA22 /* sfx_countdown_beep.wav in Resources */ = {isa = PBXBuildFile; fileRef = AB33B81D4D55F375BEC75C02 /* sfx_countdown_beep.wav */; };
 		69561E525B9B8C0EA8FBB3DC /* AudioEngineManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44D24707BF5F2B200C158031 /* AudioEngineManager.swift */; };
 		6A6FB607850D85BCAFA455E4 /* ClassEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B017AB1955F6AD1580D9DB96 /* ClassEditorView.swift */; };
 		6CD9FDD0F354BD1807D4DD51 /* WorkoutSegment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46B3E06E385637055E106E37 /* WorkoutSegment.swift */; };
@@ -48,14 +66,21 @@
 		7142845C6DA90D28C203E9DD /* SettingsBackupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61AF5915821D104ABB34CD73 /* SettingsBackupView.swift */; };
 		7157B3699498D4D743AA18E2 /* TapTempoDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FE3BFD9C9A6F79697C1A0B7 /* TapTempoDetector.swift */; };
 		71F2B150C2304D2B628B4935 /* LicenseVerificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4236271B7A4EFA9C32B4B507 /* LicenseVerificationService.swift */; };
+		733CCCB6EB166CAF17A51DA1 /* SoundEffectLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96536344E1669A37765C76F6 /* SoundEffectLibrary.swift */; };
 		73B497A1969CF76E4DDCC5AD /* TrackDurationRepair.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F6772F4BFCA7D4E2E691239 /* TrackDurationRepair.swift */; };
+		7AC875EA0797D971937F9AEA /* sfx_cheer.wav in Resources */ = {isa = PBXBuildFile; fileRef = 6DE877DBFF03608A3DD53A7C /* sfx_cheer.wav */; };
 		7BC7B878861A3FD7903474F2 /* FitnessRiderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07AD9DF65222DF574532D752 /* FitnessRiderTests.swift */; };
+		7CDA91B0D94DD0B002586CA3 /* SoundEffectPickerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62B878FCCED6E9054D85BB97 /* SoundEffectPickerSheet.swift */; };
 		80455490167853B04B9D9475 /* HandPositionBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18D6867C5B0E1D82F2132D97 /* HandPositionBadge.swift */; };
 		837C52F99E153D4C5D5B2D5E /* DeviceTransferSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52E8EDB25C80101BFF55684F /* DeviceTransferSheet.swift */; };
 		87AA2AD36743DDEB17611BFD /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = E92BD3C95326013660D39116 /* AppSettings.swift */; };
+		8876BF7A664545B87F2443B8 /* sfx_countdown5.wav in Resources */ = {isa = PBXBuildFile; fileRef = E877BC5655DB0DFF48EF85ED /* sfx_countdown5.wav */; };
+		891F05AE78C3E6E18B0815C6 /* sfx_airhorn.wav in Resources */ = {isa = PBXBuildFile; fileRef = 71A3E3CFAA1260467986C4AD /* sfx_airhorn.wav */; };
 		8B6B2D4655E2CD3A9CE2A60A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5E4C7BA538AC2D5CCC98FE8A /* Assets.xcassets */; };
+		8C94836B0F2151A65B27D782 /* sfx_countdown5.wav in Resources */ = {isa = PBXBuildFile; fileRef = E877BC5655DB0DFF48EF85ED /* sfx_countdown5.wav */; };
 		8D318FAD9B22DB312A6B028F /* BpmCalibrationSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53AC8E6581031DCFCC9E888A /* BpmCalibrationSheet.swift */; };
 		933E21B7E4ED5C3C6596060D /* DeviceIdentifierService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FB4C94AA0CAB3CE75206759 /* DeviceIdentifierService.swift */; };
+		9417BBDDC28589F1EAF40CFE /* sfx_applause.wav in Resources */ = {isa = PBXBuildFile; fileRef = 8E3EE491469438529E4FA06C /* sfx_applause.wav */; };
 		95AA7A12E03FCB5AD606D917 /* WaveformAnalyzer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 754661A49CCB68155B9D9DAD /* WaveformAnalyzer.swift */; };
 		9648C09D13608505B0145810 /* FitnessRiderApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = F32B11B64F4439AEE54F16E8 /* FitnessRiderApp.swift */; };
 		97B85DCE836A4F0FDBED9215 /* PostureType.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7E6D9CA3BF3DD5B1F033E0B /* PostureType.swift */; };
@@ -68,35 +93,54 @@
 		A2A878EF73458BFC8E24215E /* PostureType.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7E6D9CA3BF3DD5B1F033E0B /* PostureType.swift */; };
 		A31B39C3FEBA66364484C872 /* AudioEngineManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44D24707BF5F2B200C158031 /* AudioEngineManager.swift */; };
 		A5E7DC489E6C50B92F8E2E02 /* SQLiteBackupService.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE803BA7F2F5F2C4055C80FC /* SQLiteBackupService.swift */; };
+		A87890EBBAA24D3CF683BFFE /* sfx_fail_trombone.wav in Resources */ = {isa = PBXBuildFile; fileRef = 137F6675DDE69FD70658CE6D /* sfx_fail_trombone.wav */; };
 		A92AF27FC144C57548EEDE72 /* WorkoutClass.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5212617614AF55277248379B /* WorkoutClass.swift */; };
+		A96F9EC50676C73EE0620C6A /* sfx_duck.wav in Resources */ = {isa = PBXBuildFile; fileRef = AE517CA2111EF012BAC6DB79 /* sfx_duck.wav */; };
 		A9FDA15F9B58FAC10EC145BA /* BpmCalibrationSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53AC8E6581031DCFCC9E888A /* BpmCalibrationSheet.swift */; };
+		AAE40DC29A402873743806E8 /* sfx_small_applause.wav in Resources */ = {isa = PBXBuildFile; fileRef = 7D1F76557A070753AE9EF3C5 /* sfx_small_applause.wav */; };
+		ABBD2E632654E6DD72C4123A /* sfx_whistle.wav in Resources */ = {isa = PBXBuildFile; fileRef = 81FA2430BBB261352D1F47D6 /* sfx_whistle.wav */; };
 		ABF3B9382E46FC1DDB1F699F /* ClassListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E05D9C6A9E8B3BD4FF02C1A /* ClassListView.swift */; };
 		AC5F464F895A6D039612C850 /* RiderClassArchiveService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 223924A3D765EA9F98F27AA0 /* RiderClassArchiveService.swift */; };
+		ADA31D5CB7BDB8C449C800AB /* sfx_fail_trombone.wav in Resources */ = {isa = PBXBuildFile; fileRef = 137F6675DDE69FD70658CE6D /* sfx_fail_trombone.wav */; };
+		AF5ECBF83E7478D7E692078E /* sfx_laser.wav in Resources */ = {isa = PBXBuildFile; fileRef = B95522BF3E1C5C4214056C34 /* sfx_laser.wav */; };
 		AFC4E2F0FC411F0253146301 /* AppVariant.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14BD73D3885C9C222BBABDEA /* AppVariant.swift */; };
+		B09FBC150AD356B1C2FF2305 /* sfx_success_chime.wav in Resources */ = {isa = PBXBuildFile; fileRef = B198B5128136FE5FC1884DF6 /* sfx_success_chime.wav */; };
+		B0AD07520F40D5724EEEFB45 /* sfx_victory.wav in Resources */ = {isa = PBXBuildFile; fileRef = 822D23954D9C667A08C4E3C9 /* sfx_victory.wav */; };
+		B1F5674D1FAD3087FF83209B /* sfx_victory.wav in Resources */ = {isa = PBXBuildFile; fileRef = 822D23954D9C667A08C4E3C9 /* sfx_victory.wav */; };
 		B38AAD5A0F64D86F24BC29AB /* PaywallView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C79FE21080006FE70712E31E /* PaywallView.swift */; };
 		B528E117750BF63DB5A11B4B /* ClassRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CF8EF81BE31942ACC0A3E4D /* ClassRepository.swift */; };
 		B581E14F29765830BFA19D6B /* SQLiteDatabase.swift in Sources */ = {isa = PBXBuildFile; fileRef = 041854F41C4E386ACEBE918F /* SQLiteDatabase.swift */; };
+		B64DAFAAC960D0423802C747 /* sfx_level_up.wav in Resources */ = {isa = PBXBuildFile; fileRef = 0F998A470A88E7B037D83FFD /* sfx_level_up.wav */; };
 		B704D086609C03463C22B955 /* MusicSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32B5C651FDE0ADBE3FFB5279 /* MusicSource.swift */; };
 		B82D65B74023840AC7FA2BA8 /* HandPosition.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB5B98767E33F68C6567AB2C /* HandPosition.swift */; };
+		BA6205A1783646B2B11DA8BB /* sfx_fanfare.wav in Resources */ = {isa = PBXBuildFile; fileRef = 2C2CE34F689CA8334BBCB3C3 /* sfx_fanfare.wav */; };
+		C17C29D9A9E8AB4423171758 /* SoundEffectPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B746605E9F2A1F05FBEFAE9F /* SoundEffectPlayer.swift */; };
 		C20190E1C22C5417A213D16C /* VersionLifecycleManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A56CFED0F3443C4AA32CD713 /* VersionLifecycleManager.swift */; };
 		C51A3A16BF1F0AC0FA526CF1 /* WaveformAnalyzer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 754661A49CCB68155B9D9DAD /* WaveformAnalyzer.swift */; };
 		C8FD4D971B05104A269923CB /* VipSerialVerifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED808C469BAA85FF8BA75EB4 /* VipSerialVerifier.swift */; };
 		CAD6B8731AD53950E8C5B7B8 /* WorkoutClass.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5212617614AF55277248379B /* WorkoutClass.swift */; };
+		CBCE7BB8E1BCD6FAF1EC4C63 /* sfx_fanfare.wav in Resources */ = {isa = PBXBuildFile; fileRef = 2C2CE34F689CA8334BBCB3C3 /* sfx_fanfare.wav */; };
 		CD72B0D6EDFDC8032A9A8575 /* Rider3DClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C797F427F27B50F542A54C7 /* Rider3DClient.swift */; };
 		CF147A1B7F7593857D9E3B01 /* ClassListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E05D9C6A9E8B3BD4FF02C1A /* ClassListView.swift */; };
 		D464988C98A08DA31CA814EC /* DeviceIdentifierService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FB4C94AA0CAB3CE75206759 /* DeviceIdentifierService.swift */; };
 		D5207DDEEEDDC63BCBE7F87C /* MusicLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCD81D494166DC965E76E48A /* MusicLibraryView.swift */; };
 		D62CDA980EA2491E94FBE6E0 /* MusicLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCD81D494166DC965E76E48A /* MusicLibraryView.swift */; };
+		DB519DB97C85CD2D0612FF98 /* sfx_heartbeat.wav in Resources */ = {isa = PBXBuildFile; fileRef = 35652E46853F80BFAE057623 /* sfx_heartbeat.wav */; };
 		DDC23308CAA1D29EC31B7E12 /* SegmentProgressBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8658E75B1768A837AD8F0211 /* SegmentProgressBar.swift */; };
 		DEDF687A252AEF6FAC10FAB2 /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = E92BD3C95326013660D39116 /* AppSettings.swift */; };
 		DF0E3CABEE44B6D5B08A3DCD /* CoachingReminderLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 239767BB16C6D5D042CBB20E /* CoachingReminderLibrary.swift */; };
 		E4FA61EE299546CDD9045010 /* FitnessRiderApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = F32B11B64F4439AEE54F16E8 /* FitnessRiderApp.swift */; };
+		E6C54E531CD5840AD83DE40C /* sfx_duck.wav in Resources */ = {isa = PBXBuildFile; fileRef = AE517CA2111EF012BAC6DB79 /* sfx_duck.wav */; };
+		E72EA41A9227FFF7D2B9D94C /* sfx_laser.wav in Resources */ = {isa = PBXBuildFile; fileRef = B95522BF3E1C5C4214056C34 /* sfx_laser.wav */; };
+		E985A3295B47815E0A4163AC /* sfx_countdown_beep.wav in Resources */ = {isa = PBXBuildFile; fileRef = AB33B81D4D55F375BEC75C02 /* sfx_countdown_beep.wav */; };
 		EB90D61C0A4513434F18A0BB /* ClassEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B017AB1955F6AD1580D9DB96 /* ClassEditorView.swift */; };
 		ECEADC544C061140A1D17C54 /* CircleProgressBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3A489114CA189F05EF7C226 /* CircleProgressBar.swift */; };
 		EEB5A2C5E0ADD34D9FECAA95 /* VipSerialVerifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED808C469BAA85FF8BA75EB4 /* VipSerialVerifier.swift */; };
 		F29D968D1B95640F911C9860 /* TopNavBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = D113BD85C1082DDCF7F6B3DF /* TopNavBar.swift */; };
+		F2DFC44BF9415AF74EF25043 /* SoundEffectPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B746605E9F2A1F05FBEFAE9F /* SoundEffectPlayer.swift */; };
 		F4A47D9E5A3913DEE93C69D7 /* CueAudioBeepPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 743FC840B94BAFDA571068E6 /* CueAudioBeepPlayer.swift */; };
 		F625B8B33957A4FADE25A1F0 /* CueEditorSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA526D599B28D6FC985A6C56 /* CueEditorSheet.swift */; };
+		F80E36A097DBE0E0BBC45C93 /* sfx_airhorn.wav in Resources */ = {isa = PBXBuildFile; fileRef = 71A3E3CFAA1260467986C4AD /* sfx_airhorn.wav */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -112,6 +156,8 @@
 /* Begin PBXFileReference section */
 		041854F41C4E386ACEBE918F /* SQLiteDatabase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SQLiteDatabase.swift; sourceTree = "<group>"; };
 		07AD9DF65222DF574532D752 /* FitnessRiderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FitnessRiderTests.swift; sourceTree = "<group>"; };
+		0F998A470A88E7B037D83FFD /* sfx_level_up.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = sfx_level_up.wav; sourceTree = "<group>"; };
+		137F6675DDE69FD70658CE6D /* sfx_fail_trombone.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = sfx_fail_trombone.wav; sourceTree = "<group>"; };
 		14BD73D3885C9C222BBABDEA /* AppVariant.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppVariant.swift; sourceTree = "<group>"; };
 		18D6867C5B0E1D82F2132D97 /* HandPositionBadge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandPositionBadge.swift; sourceTree = "<group>"; };
 		1E05D9C6A9E8B3BD4FF02C1A /* ClassListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClassListView.swift; sourceTree = "<group>"; };
@@ -119,7 +165,10 @@
 		223924A3D765EA9F98F27AA0 /* RiderClassArchiveService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RiderClassArchiveService.swift; sourceTree = "<group>"; };
 		239767BB16C6D5D042CBB20E /* CoachingReminderLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachingReminderLibrary.swift; sourceTree = "<group>"; };
 		2620A0A7B142FA00B0B33D36 /* WorkoutHUDView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutHUDView.swift; sourceTree = "<group>"; };
+		2C2CE34F689CA8334BBCB3C3 /* sfx_fanfare.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = sfx_fanfare.wav; sourceTree = "<group>"; };
 		32B5C651FDE0ADBE3FFB5279 /* MusicSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicSource.swift; sourceTree = "<group>"; };
+		35652E46853F80BFAE057623 /* sfx_heartbeat.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = sfx_heartbeat.wav; sourceTree = "<group>"; };
+		3F5052EF7ED1A3EEA4059AA8 /* sfx_bell.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = sfx_bell.wav; sourceTree = "<group>"; };
 		3FC2FA700C3366446B089691 /* WaveformCanvasView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaveformCanvasView.swift; sourceTree = "<group>"; };
 		41C496CD142CD5C9C768992E /* FitnessRider.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = FitnessRider.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		4236271B7A4EFA9C32B4B507 /* LicenseVerificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LicenseVerificationService.swift; sourceTree = "<group>"; };
@@ -134,20 +183,36 @@
 		5E4C7BA538AC2D5CCC98FE8A /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		5F446F0156297E07B52E5C93 /* FitnessRider3D.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = FitnessRider3D.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		61AF5915821D104ABB34CD73 /* SettingsBackupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsBackupView.swift; sourceTree = "<group>"; };
+		62B878FCCED6E9054D85BB97 /* SoundEffectPickerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundEffectPickerSheet.swift; sourceTree = "<group>"; };
+		6DE877DBFF03608A3DD53A7C /* sfx_cheer.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = sfx_cheer.wav; sourceTree = "<group>"; };
+		71A3E3CFAA1260467986C4AD /* sfx_airhorn.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = sfx_airhorn.wav; sourceTree = "<group>"; };
 		71ECF4CF414667D7C15DC6F8 /* Assets3D.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets3D.xcassets; sourceTree = "<group>"; };
 		743FC840B94BAFDA571068E6 /* CueAudioBeepPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CueAudioBeepPlayer.swift; sourceTree = "<group>"; };
 		754661A49CCB68155B9D9DAD /* WaveformAnalyzer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaveformAnalyzer.swift; sourceTree = "<group>"; };
+		77A6E4A0006C510B24894F6B /* sfx_boing.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = sfx_boing.wav; sourceTree = "<group>"; };
 		7CF8EF81BE31942ACC0A3E4D /* ClassRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClassRepository.swift; sourceTree = "<group>"; };
+		7D1F76557A070753AE9EF3C5 /* sfx_small_applause.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = sfx_small_applause.wav; sourceTree = "<group>"; };
 		7F6772F4BFCA7D4E2E691239 /* TrackDurationRepair.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackDurationRepair.swift; sourceTree = "<group>"; };
 		7FE3BFD9C9A6F79697C1A0B7 /* TapTempoDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TapTempoDetector.swift; sourceTree = "<group>"; };
+		81FA2430BBB261352D1F47D6 /* sfx_whistle.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = sfx_whistle.wav; sourceTree = "<group>"; };
+		822D23954D9C667A08C4E3C9 /* sfx_victory.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = sfx_victory.wav; sourceTree = "<group>"; };
 		8658E75B1768A837AD8F0211 /* SegmentProgressBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SegmentProgressBar.swift; sourceTree = "<group>"; };
+		8E3EE491469438529E4FA06C /* sfx_applause.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = sfx_applause.wav; sourceTree = "<group>"; };
+		96536344E1669A37765C76F6 /* SoundEffectLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundEffectLibrary.swift; sourceTree = "<group>"; };
 		98018669BA114F7F3866B19A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		998E959DCF787BBF19BA2073 /* WorkoutCue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutCue.swift; sourceTree = "<group>"; };
 		A56CFED0F3443C4AA32CD713 /* VersionLifecycleManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VersionLifecycleManager.swift; sourceTree = "<group>"; };
 		A63DA88175A690F978D9455C /* VersionExpiredView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VersionExpiredView.swift; sourceTree = "<group>"; };
+		AB33B81D4D55F375BEC75C02 /* sfx_countdown_beep.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = sfx_countdown_beep.wav; sourceTree = "<group>"; };
+		AE517CA2111EF012BAC6DB79 /* sfx_duck.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = sfx_duck.wav; sourceTree = "<group>"; };
 		B017AB1955F6AD1580D9DB96 /* ClassEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClassEditorView.swift; sourceTree = "<group>"; };
+		B198B5128136FE5FC1884DF6 /* sfx_success_chime.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = sfx_success_chime.wav; sourceTree = "<group>"; };
 		B3A489114CA189F05EF7C226 /* CircleProgressBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CircleProgressBar.swift; sourceTree = "<group>"; };
+		B746605E9F2A1F05FBEFAE9F /* SoundEffectPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundEffectPlayer.swift; sourceTree = "<group>"; };
 		B9540016F25DEC18089446E0 /* libsqlite3.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libsqlite3.tbd; path = usr/lib/libsqlite3.tbd; sourceTree = SDKROOT; };
+		B95522BF3E1C5C4214056C34 /* sfx_laser.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = sfx_laser.wav; sourceTree = "<group>"; };
+		BB89741B9A61544C7863971E /* sfx_stadium_cheer.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = sfx_stadium_cheer.wav; sourceTree = "<group>"; };
+		BC80D1F32E21D755C5A7B537 /* sfx_drumroll.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = sfx_drumroll.wav; sourceTree = "<group>"; };
 		C79FE21080006FE70712E31E /* PaywallView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaywallView.swift; sourceTree = "<group>"; };
 		CA526D599B28D6FC985A6C56 /* CueEditorSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CueEditorSheet.swift; sourceTree = "<group>"; };
 		CB5B98767E33F68C6567AB2C /* HandPosition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandPosition.swift; sourceTree = "<group>"; };
@@ -155,6 +220,7 @@
 		CD9733DC8C46DB10D2F0A909 /* PaywallPricing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaywallPricing.swift; sourceTree = "<group>"; };
 		D05784222ADE0045CB15594E /* FitnessRiderTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = FitnessRiderTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		D113BD85C1082DDCF7F6B3DF /* TopNavBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TopNavBar.swift; sourceTree = "<group>"; };
+		E877BC5655DB0DFF48EF85ED /* sfx_countdown5.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = sfx_countdown5.wav; sourceTree = "<group>"; };
 		E92BD3C95326013660D39116 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
 		ED808C469BAA85FF8BA75EB4 /* VipSerialVerifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VipSerialVerifier.swift; sourceTree = "<group>"; };
 		F32B11B64F4439AEE54F16E8 /* FitnessRiderApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FitnessRiderApp.swift; sourceTree = "<group>"; };
@@ -245,6 +311,7 @@
 				CD9733DC8C46DB10D2F0A909 /* PaywallPricing.swift */,
 				F7E6D9CA3BF3DD5B1F033E0B /* PostureType.swift */,
 				4C797F427F27B50F542A54C7 /* Rider3DClient.swift */,
+				96536344E1669A37765C76F6 /* SoundEffectLibrary.swift */,
 				5212617614AF55277248379B /* WorkoutClass.swift */,
 				998E959DCF787BBF19BA2073 /* WorkoutCue.swift */,
 				46B3E06E385637055E106E37 /* WorkoutSegment.swift */,
@@ -285,6 +352,7 @@
 				B017AB1955F6AD1580D9DB96 /* ClassEditorView.swift */,
 				CA526D599B28D6FC985A6C56 /* CueEditorSheet.swift */,
 				CCD81D494166DC965E76E48A /* MusicLibraryView.swift */,
+				62B878FCCED6E9054D85BB97 /* SoundEffectPickerSheet.swift */,
 			);
 			path = ClassEditor;
 			sourceTree = "<group>";
@@ -349,6 +417,7 @@
 				44D24707BF5F2B200C158031 /* AudioEngineManager.swift */,
 				743FC840B94BAFDA571068E6 /* CueAudioBeepPlayer.swift */,
 				32B5C651FDE0ADBE3FFB5279 /* MusicSource.swift */,
+				B746605E9F2A1F05FBEFAE9F /* SoundEffectPlayer.swift */,
 				7FE3BFD9C9A6F79697C1A0B7 /* TapTempoDetector.swift */,
 				7F6772F4BFCA7D4E2E691239 /* TrackDurationRepair.swift */,
 				754661A49CCB68155B9D9DAD /* WaveformAnalyzer.swift */,
@@ -373,11 +442,38 @@
 			path = Settings;
 			sourceTree = "<group>";
 		};
+		E14C96535E724DE9FE1A7918 /* SoundEffects */ = {
+			isa = PBXGroup;
+			children = (
+				71A3E3CFAA1260467986C4AD /* sfx_airhorn.wav */,
+				8E3EE491469438529E4FA06C /* sfx_applause.wav */,
+				3F5052EF7ED1A3EEA4059AA8 /* sfx_bell.wav */,
+				77A6E4A0006C510B24894F6B /* sfx_boing.wav */,
+				6DE877DBFF03608A3DD53A7C /* sfx_cheer.wav */,
+				AB33B81D4D55F375BEC75C02 /* sfx_countdown_beep.wav */,
+				E877BC5655DB0DFF48EF85ED /* sfx_countdown5.wav */,
+				BC80D1F32E21D755C5A7B537 /* sfx_drumroll.wav */,
+				AE517CA2111EF012BAC6DB79 /* sfx_duck.wav */,
+				137F6675DDE69FD70658CE6D /* sfx_fail_trombone.wav */,
+				2C2CE34F689CA8334BBCB3C3 /* sfx_fanfare.wav */,
+				35652E46853F80BFAE057623 /* sfx_heartbeat.wav */,
+				B95522BF3E1C5C4214056C34 /* sfx_laser.wav */,
+				0F998A470A88E7B037D83FFD /* sfx_level_up.wav */,
+				7D1F76557A070753AE9EF3C5 /* sfx_small_applause.wav */,
+				BB89741B9A61544C7863971E /* sfx_stadium_cheer.wav */,
+				B198B5128136FE5FC1884DF6 /* sfx_success_chime.wav */,
+				822D23954D9C667A08C4E3C9 /* sfx_victory.wav */,
+				81FA2430BBB261352D1F47D6 /* sfx_whistle.wav */,
+			);
+			path = SoundEffects;
+			sourceTree = "<group>";
+		};
 		E262E32BDC01A16445ABB1BA /* Resources */ = {
 			isa = PBXGroup;
 			children = (
 				5E4C7BA538AC2D5CCC98FE8A /* Assets.xcassets */,
 				98018669BA114F7F3866B19A /* Info.plist */,
+				E14C96535E724DE9FE1A7918 /* SoundEffects */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -479,6 +575,25 @@
 			buildActionMask = 2147483647;
 			files = (
 				8B6B2D4655E2CD3A9CE2A60A /* Assets.xcassets in Resources */,
+				F80E36A097DBE0E0BBC45C93 /* sfx_airhorn.wav in Resources */,
+				9417BBDDC28589F1EAF40CFE /* sfx_applause.wav in Resources */,
+				0CF34C94EB3900B7C98B2643 /* sfx_bell.wav in Resources */,
+				5D5FD462FD1637FBEFE23AAA /* sfx_boing.wav in Resources */,
+				7AC875EA0797D971937F9AEA /* sfx_cheer.wav in Resources */,
+				8C94836B0F2151A65B27D782 /* sfx_countdown5.wav in Resources */,
+				6348CA14413A77D6B815BA22 /* sfx_countdown_beep.wav in Resources */,
+				595A3907F1C5ECE0B5799292 /* sfx_drumroll.wav in Resources */,
+				E6C54E531CD5840AD83DE40C /* sfx_duck.wav in Resources */,
+				ADA31D5CB7BDB8C449C800AB /* sfx_fail_trombone.wav in Resources */,
+				CBCE7BB8E1BCD6FAF1EC4C63 /* sfx_fanfare.wav in Resources */,
+				256D93CEB65A317243D0EA0E /* sfx_heartbeat.wav in Resources */,
+				AF5ECBF83E7478D7E692078E /* sfx_laser.wav in Resources */,
+				B64DAFAAC960D0423802C747 /* sfx_level_up.wav in Resources */,
+				AAE40DC29A402873743806E8 /* sfx_small_applause.wav in Resources */,
+				1D6DAF670F8C3C936D463D23 /* sfx_stadium_cheer.wav in Resources */,
+				B09FBC150AD356B1C2FF2305 /* sfx_success_chime.wav in Resources */,
+				B0AD07520F40D5724EEEFB45 /* sfx_victory.wav in Resources */,
+				1BC2325272ECB92142907C4C /* sfx_whistle.wav in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -488,6 +603,25 @@
 			files = (
 				70516C34D4429D27ACBA1D58 /* Assets.xcassets in Resources */,
 				4275DF1B7D95B672AFFF7757 /* Assets3D.xcassets in Resources */,
+				891F05AE78C3E6E18B0815C6 /* sfx_airhorn.wav in Resources */,
+				56B1CDFC78BFAA0150F4437F /* sfx_applause.wav in Resources */,
+				326CD2B512A9625A65BD7248 /* sfx_bell.wav in Resources */,
+				2BDE493FC79729F9D31EE36D /* sfx_boing.wav in Resources */,
+				07291BDB56B2B5D06456A5EB /* sfx_cheer.wav in Resources */,
+				8876BF7A664545B87F2443B8 /* sfx_countdown5.wav in Resources */,
+				E985A3295B47815E0A4163AC /* sfx_countdown_beep.wav in Resources */,
+				5EC76FC2CACEC14217790758 /* sfx_drumroll.wav in Resources */,
+				A96F9EC50676C73EE0620C6A /* sfx_duck.wav in Resources */,
+				A87890EBBAA24D3CF683BFFE /* sfx_fail_trombone.wav in Resources */,
+				BA6205A1783646B2B11DA8BB /* sfx_fanfare.wav in Resources */,
+				DB519DB97C85CD2D0612FF98 /* sfx_heartbeat.wav in Resources */,
+				E72EA41A9227FFF7D2B9D94C /* sfx_laser.wav in Resources */,
+				1E63549CD1A7EA50335BA92B /* sfx_level_up.wav in Resources */,
+				0D71F0E1C863772CD052C4E9 /* sfx_small_applause.wav in Resources */,
+				19A3321E1848AF2FC3376264 /* sfx_stadium_cheer.wav in Resources */,
+				300A999D9785ED688400F083 /* sfx_success_chime.wav in Resources */,
+				B1F5674D1FAD3087FF83209B /* sfx_victory.wav in Resources */,
+				ABBD2E632654E6DD72C4123A /* sfx_whistle.wav in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -536,6 +670,9 @@
 				469804A0E83D611D5E1C8469 /* SQLiteDatabase.swift in Sources */,
 				DDC23308CAA1D29EC31B7E12 /* SegmentProgressBar.swift in Sources */,
 				7142845C6DA90D28C203E9DD /* SettingsBackupView.swift in Sources */,
+				4ADF772F6AB8A7414C9D8C8E /* SoundEffectLibrary.swift in Sources */,
+				2FDC9D735C44C3CD54AD6458 /* SoundEffectPickerSheet.swift in Sources */,
+				C17C29D9A9E8AB4423171758 /* SoundEffectPlayer.swift in Sources */,
 				2B2D7D9A75049400DD2996C3 /* TapTempoDetector.swift in Sources */,
 				2CB0A7080D3BE040DED7EA09 /* TopNavBar.swift in Sources */,
 				73B497A1969CF76E4DDCC5AD /* TrackDurationRepair.swift in Sources */,
@@ -585,6 +722,9 @@
 				B581E14F29765830BFA19D6B /* SQLiteDatabase.swift in Sources */,
 				999093BC9A827D1AB76E8B3D /* SegmentProgressBar.swift in Sources */,
 				2A6F3E6D8CA4BF65D132D48E /* SettingsBackupView.swift in Sources */,
+				733CCCB6EB166CAF17A51DA1 /* SoundEffectLibrary.swift in Sources */,
+				7CDA91B0D94DD0B002586CA3 /* SoundEffectPickerSheet.swift in Sources */,
+				F2DFC44BF9415AF74EF25043 /* SoundEffectPlayer.swift in Sources */,
 				7157B3699498D4D743AA18E2 /* TapTempoDetector.swift in Sources */,
 				F29D968D1B95640F911C9860 /* TopNavBar.swift in Sources */,
 				9D8F79F758497C90300A45BB /* TrackDurationRepair.swift in Sources */,
@@ -663,7 +803,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 21;
+				CURRENT_PROJECT_VERSION = 23;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -677,7 +817,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.0.20;
+				MARKETING_VERSION = 1.0.22;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -775,7 +915,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 21;
+				CURRENT_PROJECT_VERSION = 23;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -795,7 +935,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.0.20;
+				MARKETING_VERSION = 1.0.22;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;

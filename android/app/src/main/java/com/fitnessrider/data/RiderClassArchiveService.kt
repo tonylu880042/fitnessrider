@@ -13,7 +13,9 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 class RiderClassArchiveService(private val context: Context) {
-    private val musicDir = ClassRepository(context).musicDirectory
+    private val repository = ClassRepository(context)
+    private val musicDir = repository.musicDirectory
+    private val soundEffectsDir = repository.soundEffectsDirectory
 
     fun exportRiderClass(workoutClass: WorkoutClass): File? {
         return try {
@@ -33,6 +35,18 @@ class RiderClassArchiveService(private val context: Context) {
                         writeStoredEntry(zos, fileName, audioFile)
                     }
                 }
+
+                val customSfxNames = workoutClass.segments
+                    .flatMap { it.soundEffects }
+                    .map { it.customFileName }
+                    .filter { it.isNotBlank() }
+                    .distinct()
+                for (sfxFileName in customSfxNames) {
+                    val sfxFile = File(soundEffectsDir, sfxFileName)
+                    if (sfxFile.exists()) {
+                        writeStoredEntry(zos, "sfx/$sfxFileName", sfxFile)
+                    }
+                }
             }
             zipFile
         } catch (e: Exception) {
@@ -47,6 +61,7 @@ class RiderClassArchiveService(private val context: Context) {
             importTempDir.mkdirs()
             var jsonString: String? = null
             val extractedAudio = mutableMapOf<String, File>()
+            val extractedSfx = mutableMapOf<String, File>()
 
             ZipInputStream(BufferedInputStream(FileInputStream(zipFile))).use { zis ->
                 var entry: ZipEntry? = zis.nextEntry
@@ -61,7 +76,11 @@ class RiderClassArchiveService(private val context: Context) {
                         FileOutputStream(tempFile).use { fos ->
                             zis.copyTo(fos)
                         }
-                        extractedAudio[entry.name] = tempFile
+                        if (entry.name.startsWith("sfx/")) {
+                            extractedSfx[entry.name.removePrefix("sfx/")] = tempFile
+                        } else {
+                            extractedAudio[entry.name] = tempFile
+                        }
                         index++
                     }
                     zis.closeEntry()
@@ -71,19 +90,24 @@ class RiderClassArchiveService(private val context: Context) {
 
             val jsonStr = jsonString ?: return null
             val nameMapping = resolveImportedFileNames(extractedAudio, musicDir)
+            val sfxMapping = resolveImportedFileNames(extractedSfx, soundEffectsDir)
             var workoutClass = regenerateIds(deserializeJsonToClass(jsonStr))
             workoutClass = workoutClass.copy(
                 segments = workoutClass.segments.map { seg ->
-                    val resolved = nameMapping[seg.musicFileName]
-                    if (resolved != null && resolved != seg.musicFileName) {
-                        seg.copy(musicFileName = resolved)
-                    } else {
-                        seg
+                    val resolvedMusic = nameMapping[seg.musicFileName] ?: seg.musicFileName
+                    val updatedEffects = seg.soundEffects.map { effect ->
+                        val resolvedSfx = sfxMapping[effect.customFileName]
+                        if (resolvedSfx != null && resolvedSfx != effect.customFileName) {
+                            effect.copy(customFileName = resolvedSfx)
+                        } else {
+                            effect
+                        }
                     }
+                    seg.copy(musicFileName = resolvedMusic, soundEffects = updatedEffects)
                 }
             )
 
-            ClassRepository(context).saveClass(workoutClass)
+            repository.saveClass(workoutClass)
             workoutClass
         } catch (e: Exception) {
             e.printStackTrace()
@@ -138,6 +162,9 @@ class RiderClassArchiveService(private val context: Context) {
                     classId = newClassId,
                     cues = seg.cues.map { cue ->
                         cue.copy(id = UUID.randomUUID().toString(), segmentId = newSegmentId)
+                    },
+                    soundEffects = seg.soundEffects.map { effect ->
+                        effect.copy(id = UUID.randomUUID().toString(), segmentId = newSegmentId)
                     }
                 )
             }
@@ -231,6 +258,19 @@ class RiderClassArchiveService(private val context: Context) {
                     cueArray.put(cueObj)
                 }
                 segObj.put("cues", cueArray)
+
+                val sfxArray = JSONArray()
+                for (effect in seg.soundEffects) {
+                    val sfxObj = JSONObject()
+                    sfxObj.put("id", effect.id)
+                    sfxObj.put("segmentId", effect.segmentId)
+                    sfxObj.put("offsetMs", effect.offsetMs)
+                    sfxObj.put("effectId", effect.effectId)
+                    sfxObj.put("title", effect.title)
+                    sfxObj.put("customFileName", effect.customFileName)
+                    sfxArray.put(sfxObj)
+                }
+                segObj.put("soundEffects", sfxArray)
                 segArray.put(segObj)
             }
             root.put("segments", segArray)
@@ -284,6 +324,24 @@ class RiderClassArchiveService(private val context: Context) {
                     )
                 }
 
+                val soundEffects = mutableListOf<WorkoutSoundEffect>()
+                val sfxArray = sObj.optJSONArray("soundEffects")
+                if (sfxArray != null) {
+                    for (j in 0 until sfxArray.length()) {
+                        val sfxObj = sfxArray.getJSONObject(j)
+                        soundEffects.add(
+                            WorkoutSoundEffect(
+                                id = sfxObj.optString("id").ifBlank { UUID.randomUUID().toString() },
+                                segmentId = sfxObj.optString("segmentId"),
+                                offsetMs = sfxObj.optInt("offsetMs"),
+                                effectId = sfxObj.optString("effectId").ifBlank { SoundEffectLibrary.DEFAULT_EFFECT_ID },
+                                title = sfxObj.optString("title"),
+                                customFileName = sfxObj.optString("customFileName")
+                            )
+                        )
+                    }
+                }
+
                 segments.add(
                     WorkoutSegment(
                         id = sObj.optString("id"),
@@ -295,7 +353,8 @@ class RiderClassArchiveService(private val context: Context) {
                         baseBpm = sObj.optDouble("baseBpm"),
                         playbackRate = sObj.optDouble("playbackRate", 1.0),
                         intensityZone = sObj.optInt("intensityZone", 2),
-                        cues = cues
+                        cues = cues,
+                        soundEffects = soundEffects
                     )
                 )
             }

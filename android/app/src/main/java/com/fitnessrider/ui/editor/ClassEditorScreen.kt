@@ -33,6 +33,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import com.fitnessrider.audio.SoundEffectPlayer
 import com.fitnessrider.audio.WaveformAnalyzer
 import com.fitnessrider.data.ClassRepository
 import com.fitnessrider.data.MusicSource
@@ -161,13 +162,20 @@ fun ClassEditorScreen(
 ) {
     val context = LocalContext.current
     val repository = remember { ClassRepository(context) }
+    val previewSfxPlayer = remember { SoundEffectPlayer(context) }
     val previewPlayer = remember {
         ExoPlayer.Builder(context).build().apply {
             repeatMode = Player.REPEAT_MODE_OFF
         }
     }
-    DisposableEffect(previewPlayer) {
+    LaunchedEffect(previewSfxPlayer, previewPlayer) {
+        previewSfxPlayer.onDuckingChanged = { isDucking ->
+            previewPlayer.volume = if (isDucking) 0.22f else 1.0f
+        }
+    }
+    DisposableEffect(previewPlayer, previewSfxPlayer) {
         onDispose {
+            previewSfxPlayer.stopAll()
             previewPlayer.release()
         }
     }
@@ -176,6 +184,8 @@ fun ClassEditorScreen(
     var selectedSegmentIndex by remember { mutableStateOf(0) }
     var isEditingCueDialogVisible by remember { mutableStateOf(false) }
     var currentEditingCue by remember { mutableStateOf<WorkoutCue?>(null) }
+    var currentEditingSoundEffect by remember { mutableStateOf<WorkoutSoundEffect?>(null) }
+    var timelineTabIndex by remember { mutableIntStateOf(0) }
     var isBpmDialogVisible by remember { mutableStateOf(false) }
     var segmentPendingDeleteIndex by remember { mutableStateOf<Int?>(null) }
     var segmentPendingRenameIndex by remember { mutableStateOf<Int?>(null) }
@@ -187,6 +197,8 @@ fun ClassEditorScreen(
     var waveformSamples by remember { mutableStateOf(FloatArray(0)) }
     var previewPlayheadMs by remember { mutableStateOf(0) }
     var isPreviewPlaying by remember { mutableStateOf(false) }
+    var previewLastSfxOffsetMs by remember { mutableIntStateOf(-1) }
+    val previewTriggeredSfxIds = remember { mutableStateListOf<String>() }
 
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -230,6 +242,9 @@ fun ClassEditorScreen(
     }
 
     LaunchedEffect(activeSegment?.id, activeSegment?.musicFileName) {
+        previewSfxPlayer.stopAll()
+        previewTriggeredSfxIds.clear()
+        previewLastSfxOffsetMs = -1
         if (activeSegment != null) {
             previewPlayheadMs = 0
             isPreviewPlaying = false
@@ -258,26 +273,48 @@ fun ClassEditorScreen(
         }
     }
 
-    LaunchedEffect(isPreviewPlaying, activeSegment?.playbackRate) {
+    LaunchedEffect(isPreviewPlaying, activeSegment?.id, activeSegment?.playbackRate) {
         if (activeSegment != null) {
             if (isPreviewPlaying) {
                 previewPlayer.playbackParameters = PlaybackParameters(activeSegment.playbackRate.toFloat())
                 previewPlayer.seekTo(previewPlayheadMs.toLong())
                 previewPlayer.play()
+                previewTriggeredSfxIds.clear()
+                previewLastSfxOffsetMs = if (previewPlayheadMs <= 0) -1 else previewPlayheadMs
                 while (isActive && isPreviewPlaying) {
                     delay(50)
-                    val pos = previewPlayer.currentPosition.toInt()
-                    if (previewPlayer.playbackState == Player.STATE_ENDED || pos >= activeSegment.durationMs) {
+                    val currentSeg = workoutClass.segments.getOrNull(selectedSegmentIndex) ?: activeSegment
+                    val pos = if (isStreamingSegment(currentSeg)) {
+                        previewPlayheadMs + (50 * currentSeg.playbackRate).toInt()
+                    } else {
+                        previewPlayer.currentPosition.toInt()
+                    }
+                    if ((!isStreamingSegment(currentSeg) && previewPlayer.playbackState == Player.STATE_ENDED) || pos >= currentSeg.durationMs) {
                         previewPlayheadMs = 0
                         isPreviewPlaying = false
                         previewPlayer.pause()
                         previewPlayer.seekTo(0)
+                        previewSfxPlayer.stopAll()
+                        previewTriggeredSfxIds.clear()
+                        previewLastSfxOffsetMs = -1
                     } else {
                         previewPlayheadMs = pos
+                        val matches = triggeredSoundEffects(
+                            effects = currentSeg.soundEffects,
+                            previousOffsetMs = previewLastSfxOffsetMs,
+                            currentOffsetMs = pos,
+                            triggeredIds = previewTriggeredSfxIds.toSet()
+                        )
+                        previewLastSfxOffsetMs = pos
+                        for (effect in matches) {
+                            previewTriggeredSfxIds.add(effect.id)
+                            previewSfxPlayer.play(effect)
+                        }
                     }
                 }
             } else {
                 previewPlayer.pause()
+                previewSfxPlayer.stopAll()
             }
         }
     }
@@ -430,9 +467,18 @@ fun ClassEditorScreen(
                         maxLines = 1
                     )
                     Spacer(modifier = Modifier.weight(1f))
-                    Row {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(text = "${segment.effectiveBpm.toInt()} BPM", fontSize = 11.sp, color = TextSecondary)
                         Spacer(modifier = Modifier.weight(1f))
+                        if (segment.soundEffects.isNotEmpty()) {
+                            Text(
+                                text = "🔊${segment.soundEffects.size}",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = AccentOrange
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                        }
                         Text(text = "${segment.cues.size} Cues", fontSize = 11.sp, color = TextSecondary)
                     }
                     Row(
@@ -576,11 +622,14 @@ fun ClassEditorScreen(
                         WaveformCanvas(
                             samples = waveformSamples,
                             cues = activeSegment.cues,
+                            soundEffects = activeSegment.soundEffects,
                             durationMs = activeSegment.durationMs,
                             currentOffsetMs = previewPlayheadMs,
                             onSeek = {
                                 previewPlayheadMs = it
                                 previewPlayer.seekTo(it.toLong())
+                                previewTriggeredSfxIds.clear()
+                                previewLastSfxOffsetMs = if (it <= 0) -1 else it
                             }
                         )
                         if (isStreamingSegment(activeSegment)) {
@@ -694,6 +743,27 @@ fun ClassEditorScreen(
 
                         Button(
                             onClick = {
+                                currentEditingSoundEffect = WorkoutSoundEffect(
+                                    id = UUID.randomUUID().toString(),
+                                    segmentId = activeSegment.id,
+                                    offsetMs = previewPlayheadMs,
+                                    effectId = SoundEffectLibrary.DEFAULT_EFFECT_ID,
+                                    title = SoundEffectLibrary.preset(SoundEffectLibrary.DEFAULT_EFFECT_ID)?.title ?: "全場歡呼"
+                                )
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = AccentOrange),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            shape = RoundedCornerShape(6.dp)
+                        ) {
+                            Icon(Icons.Default.MusicNote, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(text = "加入音效", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        }
+
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        Button(
+                            onClick = {
                                 val newOffset = previewPlayheadMs
                                 currentEditingCue = WorkoutCue(
                                     id = UUID.randomUUID().toString(),
@@ -723,96 +793,210 @@ fun ClassEditorScreen(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = "動作設定提示 (${activeSegment.cues.size})",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = TextPrimary
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (timelineTabIndex == 0) TopBarGreenDark else CardHeaderBackground,
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            if (timelineTabIndex == 0) TopBarGreenDark else CardBorder
+                        ),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { timelineTabIndex = 0 }
+                    ) {
+                        Text(
+                            text = "動作設定提示 (${activeSegment.cues.size})",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (timelineTabIndex == 0) Color.White else TextPrimary,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (timelineTabIndex == 1) AccentOrange else CardHeaderBackground,
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            if (timelineTabIndex == 1) AccentOrange else CardBorder
+                        ),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { timelineTabIndex = 1 }
+                    ) {
+                        Text(
+                            text = "特殊音效 (${activeSegment.soundEffects.size})",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (timelineTabIndex == 1) Color.White else TextPrimary,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    itemsIndexed(activeSegment.cues) { _, cue ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .border(1.dp, CardBorder, RoundedCornerShape(8.dp))
-                                .background(Color.White)
-                                .clickable {
-                                    currentEditingCue = cue
-                                    isEditingCueDialogVisible = true
-                                }
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            HandPositionBadge(
-                                position = cue.handPosition,
-                                isCompact = true,
-                                showTitle = false
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
+                if (timelineTabIndex == 0) {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        itemsIndexed(activeSegment.cues) { _, cue ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .border(1.dp, CardBorder, RoundedCornerShape(8.dp))
+                                    .background(Color.White)
+                                    .clickable {
+                                        currentEditingCue = cue
+                                        isEditingCueDialogVisible = true
+                                    }
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                HandPositionBadge(
+                                    position = cue.handPosition,
+                                    isCompact = true,
+                                    showTitle = false
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
 
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = cue.posture.localizedName,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = TextPrimary
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = "${cue.targetRpm} RPM",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.White,
-                                        modifier = Modifier
-                                            .background(TopBarGreen, RoundedCornerShape(4.dp))
-                                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(text = cue.resistanceLevel, fontSize = 12.sp, color = TextSecondary)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = cue.posture.localizedName,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = TextPrimary
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = "${cue.targetRpm} RPM",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White,
+                                            modifier = Modifier
+                                                .background(TopBarGreen, RoundedCornerShape(4.dp))
+                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(text = cue.resistanceLevel, fontSize = 12.sp, color = TextSecondary)
+                                    }
+                                    if (cue.reminders.isNotEmpty()) {
+                                        Spacer(modifier = Modifier.height(3.dp))
+                                        Text(
+                                            text = "💬 " + cue.reminders.joinToString(" • "),
+                                            fontSize = 11.sp,
+                                            color = TopBarGreenDark,
+                                            maxLines = 1,
+                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    if (cue.message.isNotBlank()) {
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(text = cue.message, fontSize = 12.sp, color = TextSecondary, maxLines = 1)
+                                    }
                                 }
-                                if (cue.reminders.isNotEmpty()) {
-                                    Spacer(modifier = Modifier.height(3.dp))
-                                    Text(
-                                        text = "💬 " + cue.reminders.joinToString(" • "),
-                                        fontSize = 11.sp,
-                                        color = TopBarGreenDark,
-                                        maxLines = 1,
-                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                                    )
-                                }
-                                if (cue.message.isNotBlank()) {
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(text = cue.message, fontSize = 12.sp, color = TextSecondary, maxLines = 1)
+
+                                val sec = cue.offsetMs / 1000
+                                Text(
+                                    text = String.format("%02d:%02d", sec / 60, sec % 60),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = TextSecondary
+                                )
+
+                                IconButton(onClick = {
+                                    val updatedCues = activeSegment.cues.filter { it.id != cue.id }
+                                    val updatedSeg = activeSegment.copy(cues = updatedCues)
+                                    val updatedSegs = workoutClass.segments.toMutableList().also { it[selectedSegmentIndex] = updatedSeg }
+                                    workoutClass = workoutClass.copy(segments = updatedSegs)
+                                }) {
+                                    Icon(Icons.Default.Delete, contentDescription = "刪除", tint = AccentRed, modifier = Modifier.size(18.dp))
                                 }
                             }
-
-                            val sec = cue.offsetMs / 1000
+                        }
+                    }
+                } else {
+                    val orderedEffects = sortedSoundEffects(activeSegment.soundEffects)
+                    if (orderedEffects.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(16.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
                             Text(
-                                text = String.format("%02d:%02d", sec / 60, sec % 60),
+                                text = "尚未設定特殊音效，請拖曳上方波形時間軸後點擊「加入音效」。",
                                 fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Monospace,
                                 color = TextSecondary
                             )
-
-                            IconButton(onClick = {
-                                val updatedCues = activeSegment.cues.filter { it.id != cue.id }
-                                val updatedSeg = activeSegment.copy(cues = updatedCues)
-                                val updatedSegs = workoutClass.segments.toMutableList().also { it[selectedSegmentIndex] = updatedSeg }
-                                workoutClass = workoutClass.copy(segments = updatedSegs)
-                            }) {
-                                Icon(Icons.Default.Delete, contentDescription = "刪除", tint = AccentRed, modifier = Modifier.size(18.dp))
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            itemsIndexed(orderedEffects) { _, effect ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .border(1.dp, CardBorder, RoundedCornerShape(8.dp))
+                                        .background(Color.White)
+                                        .clickable { currentEditingSoundEffect = effect }
+                                        .padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .background(AccentOrange.copy(alpha = 0.14f), CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(soundEffectEmoji(effect.effectId), fontSize = 18.sp)
+                                    }
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = soundEffectDisplayTitle(effect),
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = TextPrimary
+                                        )
+                                        if (effect.customFileName.isNotBlank()) {
+                                            Text(
+                                                text = effect.customFileName,
+                                                fontSize = 11.sp,
+                                                color = TextSecondary,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                    val sec = effect.offsetMs / 1000
+                                    Text(
+                                        text = String.format("%02d:%02d", sec / 60, sec % 60),
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = AccentOrange
+                                    )
+                                    IconButton(onClick = { previewSfxPlayer.play(effect) }) {
+                                        Icon(Icons.Default.PlayArrow, contentDescription = "試聽", tint = TopBarGreenDark)
+                                    }
+                                    IconButton(onClick = {
+                                        val updatedEffects = activeSegment.soundEffects.filter { it.id != effect.id }
+                                        val updatedSeg = activeSegment.copy(soundEffects = updatedEffects)
+                                        val updatedSegs = workoutClass.segments.toMutableList().also { it[selectedSegmentIndex] = updatedSeg }
+                                        workoutClass = workoutClass.copy(segments = updatedSegs)
+                                    }) {
+                                        Icon(Icons.Default.Delete, contentDescription = "刪除", tint = AccentRed, modifier = Modifier.size(18.dp))
+                                    }
+                                }
                             }
                         }
                     }
@@ -850,6 +1034,29 @@ fun ClassEditorScreen(
                 currentEditingCue = null
             }
         )
+    }
+
+    currentEditingSoundEffect?.let { effect ->
+        if (activeSegment != null) {
+            SoundEffectPickerDialog(
+                initialEffect = effect,
+                segmentDurationMs = activeSegment.durationMs,
+                onDismiss = { currentEditingSoundEffect = null },
+                onSave = { savedEffect ->
+                    val existingIndex = activeSegment.soundEffects.indexOfFirst { it.id == savedEffect.id }
+                    val updatedList = if (existingIndex >= 0) {
+                        activeSegment.soundEffects.toMutableList().also { it[existingIndex] = savedEffect }
+                    } else {
+                        activeSegment.soundEffects + savedEffect
+                    }
+                    val updatedSeg = activeSegment.copy(soundEffects = sortedSoundEffects(updatedList))
+                    val updatedSegs = workoutClass.segments.toMutableList().also { it[selectedSegmentIndex] = updatedSeg }
+                    workoutClass = workoutClass.copy(segments = updatedSegs)
+                    timelineTabIndex = 1
+                    currentEditingSoundEffect = null
+                }
+            )
+        }
     }
 
     if (isBpmDialogVisible && activeSegment != null) {

@@ -126,6 +126,10 @@ public final class ClassRepository: @unchecked Sendable {
             INSERT INTO cues (id, segment_id, offset_ms, posture, target_rpm, resistance_level, message, hand_position, reminders)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
             """
+            let sfxSql = """
+            INSERT INTO sound_effects (id, segment_id, offset_ms, effect_id, title, custom_file_name)
+            VALUES (?, ?, ?, ?, ?, ?);
+            """
 
             for segment in workoutClass.segments {
                 var segStmt: OpaquePointer?
@@ -160,6 +164,20 @@ public final class ClassRepository: @unchecked Sendable {
                         sqlite3_step(cueStmt)
                     }
                     sqlite3_finalize(cueStmt)
+                }
+
+                for effect in segment.soundEffects {
+                    var sfxStmt: OpaquePointer?
+                    if sqlite3_prepare_v2(dbPtr, sfxSql, -1, &sfxStmt, nil) == SQLITE_OK {
+                        sqlite3_bind_text(sfxStmt, 1, effect.id.uuidString, -1, SQLITE_TRANSIENT)
+                        sqlite3_bind_text(sfxStmt, 2, segment.id.uuidString, -1, SQLITE_TRANSIENT)
+                        sqlite3_bind_int(sfxStmt, 3, Int32(effect.offsetMs))
+                        sqlite3_bind_text(sfxStmt, 4, effect.effectId, -1, SQLITE_TRANSIENT)
+                        sqlite3_bind_text(sfxStmt, 5, effect.title, -1, SQLITE_TRANSIENT)
+                        sqlite3_bind_text(sfxStmt, 6, effect.customFileName, -1, SQLITE_TRANSIENT)
+                        sqlite3_step(sfxStmt)
+                    }
+                    sqlite3_finalize(sfxStmt)
                 }
             }
         }
@@ -253,6 +271,7 @@ public final class ClassRepository: @unchecked Sendable {
 
                 let segmentId = UUID(uuidString: idStr) ?? UUID()
                 let cues = fetchCues(for: segmentId)
+                let soundEffects = fetchSoundEffects(for: segmentId)
 
                 let seg = WorkoutSegment(
                     id: segmentId,
@@ -264,7 +283,8 @@ public final class ClassRepository: @unchecked Sendable {
                     baseBpm: baseBpm,
                     playbackRate: rate,
                     intensityZone: zone,
-                    cues: cues
+                    cues: cues,
+                    soundEffects: soundEffects
                 )
                 segments.append(seg)
             }
@@ -323,6 +343,40 @@ public final class ClassRepository: @unchecked Sendable {
         }
         sqlite3_finalize(stmt)
         return cues
+    }
+
+    private func fetchSoundEffects(for segmentId: UUID) -> [WorkoutSoundEffect] {
+        guard let dbPtr = db.getDbPointer() else { return [] }
+
+        let query = """
+        SELECT id, offset_ms, effect_id, title, custom_file_name
+        FROM sound_effects WHERE segment_id = ? ORDER BY offset_ms ASC;
+        """
+        var stmt: OpaquePointer?
+        var effects: [WorkoutSoundEffect] = []
+
+        if sqlite3_prepare_v2(dbPtr, query, -1, &stmt, nil) == SQLITE_OK {
+            sqlite3_bind_text(stmt, 1, segmentId.uuidString, -1, SQLITE_TRANSIENT)
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                let idStr = String(cString: sqlite3_column_text(stmt, 0))
+                let offsetMs = Int(sqlite3_column_int(stmt, 1))
+                let effectId = String(cString: sqlite3_column_text(stmt, 2))
+                let title = sqlite3_column_text(stmt, 3).map { String(cString: $0) } ?? ""
+                let customFileName = sqlite3_column_text(stmt, 4).map { String(cString: $0) } ?? ""
+
+                let effect = WorkoutSoundEffect(
+                    id: UUID(uuidString: idStr) ?? UUID(),
+                    segmentId: segmentId,
+                    offsetMs: offsetMs,
+                    effectId: effectId.isEmpty ? SoundEffectLibrary.defaultEffectId : effectId,
+                    title: title,
+                    customFileName: customFileName
+                )
+                effects.append(effect)
+            }
+        }
+        sqlite3_finalize(stmt)
+        return effects
     }
 
     public func fetchWaveform(for fileName: String) -> (samples: [Float], durationMs: Int, bpm: Double, analysisVersion: Int)? {

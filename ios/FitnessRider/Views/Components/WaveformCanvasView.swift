@@ -3,6 +3,7 @@ import SwiftUI
 public struct WaveformCanvasView: View {
     public let samples: [Float]
     public let cues: [WorkoutCue]
+    public let soundEffects: [WorkoutSoundEffect]
     public let durationMs: Int
     public let currentOffsetMs: Int
     public let onSeek: (Int) -> Void
@@ -10,12 +11,14 @@ public struct WaveformCanvasView: View {
     public init(
         samples: [Float],
         cues: [WorkoutCue] = [],
+        soundEffects: [WorkoutSoundEffect] = [],
         durationMs: Int,
         currentOffsetMs: Int = 0,
         onSeek: @escaping (Int) -> Void = { _ in }
     ) {
         self.samples = samples
         self.cues = cues
+        self.soundEffects = soundEffects
         self.durationMs = max(1000, durationMs)
         self.currentOffsetMs = currentOffsetMs
         self.onSeek = onSeek
@@ -96,6 +99,25 @@ public struct WaveformCanvasView: View {
                             .foregroundColor(FitnessRiderTheme.topBarGreenDark)
                     }
                     .position(x: cueX, y: geo.size.height / 2.0)
+                }
+
+                ForEach(soundEffects) { effect in
+                    let sfxProgress = min(1.0, max(0.0, Double(effect.offsetMs) / Double(durationMs)))
+                    let sfxX = geo.size.width * CGFloat(sfxProgress)
+
+                    VStack(spacing: 1) {
+                        Text(soundEffectEmoji(effect.effectId))
+                            .font(.system(size: 10))
+                            .frame(width: 18, height: 18)
+                            .background(FitnessRiderTheme.accentOrange)
+                            .clipShape(Circle())
+                            .shadow(radius: 1)
+
+                        Rectangle()
+                            .fill(FitnessRiderTheme.accentOrange)
+                            .frame(width: 2, height: max(12, geo.size.height - 28))
+                    }
+                    .position(x: sfxX, y: geo.size.height / 2.0 + 4)
                 }
 
                 VStack(spacing: 0) {

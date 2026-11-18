@@ -21,6 +21,15 @@ public final class SQLiteDatabase: @unchecked Sendable {
         return musicDir
     }
 
+    public var soundEffectsDirectoryURL: URL {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let sfxDir = docs.appendingPathComponent("SoundEffects", isDirectory: true)
+        if !FileManager.default.fileExists(atPath: sfxDir.path) {
+            try? FileManager.default.createDirectory(at: sfxDir, withIntermediateDirectories: true)
+        }
+        return sfxDir
+    }
+
     private init() {
         openDatabase()
         createTables()
@@ -123,6 +132,18 @@ public final class SQLiteDatabase: @unchecked Sendable {
             reminders TEXT NOT NULL DEFAULT '[]',
             FOREIGN KEY (segment_id) REFERENCES segments(id) ON DELETE CASCADE
         );
+
+        CREATE TABLE IF NOT EXISTS sound_effects (
+            id TEXT PRIMARY KEY,
+            segment_id TEXT NOT NULL,
+            offset_ms INTEGER NOT NULL DEFAULT 0,
+            effect_id TEXT NOT NULL,
+            title TEXT NOT NULL DEFAULT '',
+            custom_file_name TEXT NOT NULL DEFAULT '',
+            FOREIGN KEY (segment_id) REFERENCES segments(id) ON DELETE CASCADE
+        );
+
+        CREATE INDEX IF NOT EXISTS index_sound_effects_segment_id ON sound_effects (segment_id);
 
         CREATE TABLE IF NOT EXISTS waveform_cache (
             file_name TEXT PRIMARY KEY,

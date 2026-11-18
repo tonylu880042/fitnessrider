@@ -25,7 +25,8 @@ data class WorkoutSegment(
     val baseBpm: Double = 128.0,
     val playbackRate: Double = 1.0,
     val intensityZone: Int = 2,
-    val cues: List<WorkoutCue> = emptyList()
+    val cues: List<WorkoutCue> = emptyList(),
+    val soundEffects: List<WorkoutSoundEffect> = emptyList()
 ) {
     val effectiveBpm: Double get() = baseBpm * playbackRate
     val formattedDuration: String

@@ -23,6 +23,8 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fitnessrider.model.WorkoutCue
+import com.fitnessrider.model.WorkoutSoundEffect
+import com.fitnessrider.model.soundEffectEmoji
 import com.fitnessrider.theme.*
 import kotlin.math.max
 
@@ -33,7 +35,8 @@ fun WaveformCanvas(
     durationMs: Int,
     currentOffsetMs: Int,
     onSeek: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    soundEffects: List<WorkoutSoundEffect> = emptyList()
 ) {
     val textMeasurer = rememberTextMeasurer()
     val safeDuration = durationMs.coerceAtLeast(1000)
@@ -162,6 +165,37 @@ fun WaveformCanvas(
                     text = rpmText,
                     style = rpmStyle,
                     topLeft = Offset(cueX - rpmLayout.size.width / 2f, height - 16.dp.toPx())
+                )
+            }
+
+            for (effect in soundEffects) {
+                val sfxProgress = (effect.offsetMs.toFloat() / safeDuration).coerceIn(0f, 1f)
+                val sfxX = width * sfxProgress
+
+                drawLine(
+                    color = AccentOrange,
+                    start = Offset(sfxX, 18.dp.toPx()),
+                    end = Offset(sfxX, height),
+                    strokeWidth = 2.dp.toPx()
+                )
+
+                drawCircle(
+                    color = AccentOrange,
+                    radius = 7.dp.toPx(),
+                    center = Offset(sfxX, 26.dp.toPx())
+                )
+
+                val emojiText = soundEffectEmoji(effect.effectId)
+                val emojiStyle = TextStyle(fontSize = 9.sp)
+                val emojiLayout = textMeasurer.measure(emojiText, emojiStyle)
+                drawText(
+                    textMeasurer = textMeasurer,
+                    text = emojiText,
+                    style = emojiStyle,
+                    topLeft = Offset(
+                        sfxX - emojiLayout.size.width / 2f,
+                        26.dp.toPx() - emojiLayout.size.height / 2f
+                    )
                 )
             }
 

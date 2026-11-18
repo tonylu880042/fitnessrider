@@ -114,6 +114,10 @@ public struct ClassEditorView: View {
     @State private var isShowingCueSheet: Bool = false
     @State private var isShowingBpmSheet: Bool = false
     @State private var editingCue: WorkoutCue?
+    @State private var editingSoundEffect: WorkoutSoundEffect?
+    @State private var timelineTabIndex: Int = 0
+    @State private var previewLastSfxOffsetMs: Int = -1
+    @State private var previewTriggeredSfxIds: Set<UUID> = []
     @State private var isShowingMusicLibrary: Bool = false
     @State private var previewPlayheadMs: Int = 0
     @State private var isPreviewPlaying: Bool = false
@@ -270,19 +274,32 @@ public struct ClassEditorView: View {
         }
         .background(FitnessRiderTheme.canvasWhite)
         .onAppear {
+            SoundEffectPlayer.shared.onPreviewDuckingChanged = { isDucking in
+                previewPlayer?.volume = isDucking ? 0.22 : 1.0
+            }
             loadWaveformForActiveSegment()
             repairSegmentsFromAnalysis()
         }
         .onDisappear {
+            SoundEffectPlayer.shared.onPreviewDuckingChanged = nil
+            SoundEffectPlayer.shared.stopAll()
             stopPreview(resetPlayhead: true)
         }
         .onChange(of: selectedSegmentIndex) { _, _ in
+            SoundEffectPlayer.shared.stopAll()
             stopPreview(resetPlayhead: true)
             loadWaveformForActiveSegment()
         }
         .sheet(item: $editingCue) { cue in
             CueEditorSheet(cue: cue) { updatedCue in
                 saveCue(updatedCue)
+            }
+        }
+        .sheet(item: $editingSoundEffect) { effect in
+            if let segment = activeSegment {
+                SoundEffectPickerSheet(effect: effect, segmentDurationMs: segment.durationMs) { savedEffect in
+                    saveSoundEffect(savedEffect)
+                }
             }
         }
         .sheet(isPresented: $isShowingBpmSheet) {
@@ -406,6 +423,10 @@ public struct ClassEditorView: View {
             HStack {
                 Label("\(Int(segment.effectiveBpm)) BPM", systemImage: "metronome")
                 Spacer()
+                if !segment.soundEffects.isEmpty {
+                    Label("\(segment.soundEffects.count)", systemImage: "speaker.wave.2.fill")
+                        .foregroundColor(FitnessRiderTheme.accentOrange)
+                }
                 Text("\(segment.cues.count) Cues")
             }
             .font(.system(size: 11))
@@ -589,11 +610,14 @@ public struct ClassEditorView: View {
                 WaveformCanvasView(
                     samples: waveformSamples,
                     cues: segment.cues,
+                    soundEffects: segment.soundEffects,
                     durationMs: segment.durationMs,
                     currentOffsetMs: previewPlayheadMs
                 ) { seekMs in
                     previewPlayheadMs = seekMs
                     previewPlayer?.currentTime = Double(seekMs) / 1000.0
+                    previewLastSfxOffsetMs = seekMs <= 0 ? -1 : seekMs
+                    previewTriggeredSfxIds.removeAll()
                 }
                 .frame(height: 90)
                 .background(Color.white)
@@ -614,11 +638,12 @@ public struct ClassEditorView: View {
             .padding(.horizontal, 20)
 
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 16) {
+                HStack(spacing: 12) {
                     previewPlayButton(for: segment)
                     rateButtons(for: segment)
                     bpmCalibrationButton(for: segment)
                     Spacer()
+                    addSoundEffectButton(for: segment)
                     markCueButton(for: segment)
                 }
                 VStack(alignment: .leading, spacing: 12) {
@@ -626,9 +651,10 @@ public struct ClassEditorView: View {
                         previewPlayButton(for: segment)
                         rateButtons(for: segment)
                     }
-                    HStack(spacing: 12) {
+                    HStack(spacing: 10) {
                         bpmCalibrationButton(for: segment)
                         Spacer()
+                        addSoundEffectButton(for: segment)
                         markCueButton(for: segment)
                     }
                 }
@@ -637,10 +663,29 @@ public struct ClassEditorView: View {
 
             Divider()
 
+            HStack(spacing: 8) {
+                timelineTabButton(title: "動作設定提示 (\(segment.cues.count))", index: 0)
+                timelineTabButton(title: "特殊音效 (\(segment.soundEffects.count))", index: 1)
+                Spacer()
+            }
+            .padding(.horizontal, 20)
+
             ScrollView {
                 LazyVStack(spacing: 8) {
-                    ForEach(segment.cues) { cue in
-                        cueRow(cue, segment: segment)
+                    if timelineTabIndex == 0 {
+                        ForEach(segment.cues) { cue in
+                            cueRow(cue, segment: segment)
+                        }
+                    } else if segment.soundEffects.isEmpty {
+                        Text("尚未加入特殊音效，可點擊上方「加入音效」在當前時間點插入音效。")
+                            .font(.system(size: 13))
+                            .foregroundColor(FitnessRiderTheme.textSecondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, 12)
+                    } else {
+                        ForEach(sortedSoundEffects(segment.soundEffects)) { effect in
+                            soundEffectRow(effect)
+                        }
                     }
                 }
                 .padding(.horizontal, 20)
@@ -742,6 +787,116 @@ public struct ClassEditorView: View {
             RoundedRectangle(cornerRadius: 8)
                 .stroke(FitnessRiderTheme.cardBorder, lineWidth: 1)
         )
+    }
+
+    private func addSoundEffectButton(for segment: WorkoutSegment) -> some View {
+        Button {
+            editingSoundEffect = WorkoutSoundEffect(segmentId: segment.id, offsetMs: previewPlayheadMs)
+        } label: {
+            Label("加入音效", systemImage: "speaker.wave.2.fill")
+                .font(.system(size: 14, weight: .bold))
+                .foregroundColor(.white)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(FitnessRiderTheme.accentOrange)
+                .cornerRadius(8)
+        }
+    }
+
+    private func timelineTabButton(title: String, index: Int) -> some View {
+        let isSelected = timelineTabIndex == index
+        return Button {
+            timelineTabIndex = index
+        } label: {
+            Text(title)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundColor(isSelected ? .white : FitnessRiderTheme.textSecondary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(isSelected ? FitnessRiderTheme.topBarGreenDark : FitnessRiderTheme.cardBackground)
+                .cornerRadius(8)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(isSelected ? FitnessRiderTheme.topBarGreenDark : FitnessRiderTheme.cardBorder, lineWidth: 1)
+                )
+        }
+    }
+
+    private func soundEffectRow(_ effect: WorkoutSoundEffect) -> some View {
+        HStack(spacing: 12) {
+            Text(soundEffectEmoji(effect.effectId))
+                .font(.system(size: 18))
+                .frame(width: 36, height: 36)
+                .background(FitnessRiderTheme.accentOrange.opacity(0.14))
+                .clipShape(Circle())
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(soundEffectDisplayTitle(effect))
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundColor(FitnessRiderTheme.textPrimary)
+                if !effect.customFileName.isEmpty {
+                    Text(effect.customFileName)
+                        .font(.system(size: 11))
+                        .foregroundColor(FitnessRiderTheme.textSecondary)
+                        .lineLimit(1)
+                }
+            }
+
+            Spacer()
+
+            let sec = effect.offsetMs / 1000
+            Text(String(format: "%02d:%02d", sec / 60, sec % 60))
+                .font(.system(size: 14, weight: .bold, design: .monospaced))
+                .foregroundColor(FitnessRiderTheme.accentOrange)
+
+            Button {
+                SoundEffectPlayer.shared.play(effect)
+            } label: {
+                Image(systemName: "play.fill")
+                    .font(.system(size: 14))
+                    .foregroundColor(FitnessRiderTheme.topBarGreenDark)
+                    .frame(width: 32, height: 32)
+            }
+            .buttonStyle(.borderless)
+
+            Button {
+                deleteSoundEffect(effect)
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 16))
+                    .foregroundColor(FitnessRiderTheme.accentRed)
+                    .frame(width: 32, height: 32)
+            }
+            .buttonStyle(.borderless)
+        }
+        .padding(12)
+        .background(Color.white)
+        .cornerRadius(8)
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(FitnessRiderTheme.cardBorder, lineWidth: 1)
+        )
+        .contentShape(Rectangle())
+        .onTapGesture {
+            editingSoundEffect = effect
+        }
+    }
+
+    private func saveSoundEffect(_ effect: WorkoutSoundEffect) {
+        guard selectedSegmentIndex < workoutClass.segments.count else { return }
+        if let idx = workoutClass.segments[selectedSegmentIndex].soundEffects.firstIndex(where: { $0.id == effect.id }) {
+            workoutClass.segments[selectedSegmentIndex].soundEffects[idx] = effect
+        } else {
+            workoutClass.segments[selectedSegmentIndex].soundEffects.append(effect)
+        }
+        workoutClass.segments[selectedSegmentIndex].soundEffects = sortedSoundEffects(workoutClass.segments[selectedSegmentIndex].soundEffects)
+        timelineTabIndex = 1
+        editingSoundEffect = nil
+    }
+
+    private func deleteSoundEffect(_ effect: WorkoutSoundEffect) {
+        guard selectedSegmentIndex < workoutClass.segments.count else { return }
+        workoutClass.segments[selectedSegmentIndex].soundEffects.removeAll { $0.id == effect.id }
     }
 
     private func saveCue(_ cue: WorkoutCue) {
@@ -852,23 +1007,46 @@ public struct ClassEditorView: View {
             player.play()
         }
 
+        previewTriggeredSfxIds.removeAll()
+        previewLastSfxOffsetMs = previewPlayheadMs <= 0 ? -1 : previewPlayheadMs
+
         previewTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { _ in
             Task { @MainActor in
                 guard self.isPreviewPlaying else { return }
+                let currentSeg = self.workoutClass.segments.indices.contains(self.selectedSegmentIndex)
+                    ? self.workoutClass.segments[self.selectedSegmentIndex]
+                    : segment
                 if let player = self.previewPlayer {
                     let currentMs = Int(player.currentTime * 1000.0)
-                    if currentMs >= segment.durationMs || (!player.isPlaying && currentMs >= (segment.durationMs - 200)) {
+                    if currentMs >= currentSeg.durationMs || (!player.isPlaying && currentMs >= (currentSeg.durationMs - 200)) {
                         self.stopPreview(resetPlayhead: true)
                     } else {
                         self.previewPlayheadMs = currentMs
+                        self.checkPreviewSoundEffects(for: currentSeg, currentMs: currentMs)
                     }
                 } else {
-                    self.previewPlayheadMs += Int(50 * segment.playbackRate)
-                    if self.previewPlayheadMs >= segment.durationMs {
+                    self.previewPlayheadMs += Int(50 * currentSeg.playbackRate)
+                    if self.previewPlayheadMs >= currentSeg.durationMs {
                         self.stopPreview(resetPlayhead: true)
+                    } else {
+                        self.checkPreviewSoundEffects(for: currentSeg, currentMs: self.previewPlayheadMs)
                     }
                 }
             }
+        }
+    }
+
+    private func checkPreviewSoundEffects(for segment: WorkoutSegment, currentMs: Int) {
+        let matches = triggeredSoundEffects(
+            effects: segment.soundEffects,
+            previousOffsetMs: previewLastSfxOffsetMs,
+            currentOffsetMs: currentMs,
+            triggeredIds: previewTriggeredSfxIds
+        )
+        previewLastSfxOffsetMs = currentMs
+        for effect in matches {
+            previewTriggeredSfxIds.insert(effect.id)
+            SoundEffectPlayer.shared.play(effect)
         }
     }
 
@@ -877,6 +1055,9 @@ public struct ClassEditorView: View {
         previewPlayer?.pause()
         previewTimer?.invalidate()
         previewTimer = nil
+        SoundEffectPlayer.shared.stopAll()
+        previewTriggeredSfxIds.removeAll()
+        previewLastSfxOffsetMs = -1
         if resetPlayhead {
             previewPlayheadMs = 0
             previewPlayer?.currentTime = 0

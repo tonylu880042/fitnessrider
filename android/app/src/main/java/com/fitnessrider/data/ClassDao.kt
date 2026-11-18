@@ -20,6 +20,9 @@ interface ClassDao {
     @Query("SELECT * FROM cues WHERE segmentId = :segmentId ORDER BY offsetMs ASC")
     suspend fun getCuesForSegment(segmentId: String): List<CueEntity>
 
+    @Query("SELECT * FROM sound_effects WHERE segmentId = :segmentId ORDER BY offsetMs ASC")
+    suspend fun getSoundEffectsForSegment(segmentId: String): List<SoundEffectEntity>
+
     @Query("SELECT * FROM segments WHERE id = :id LIMIT 1")
     suspend fun getSegment(id: String): SegmentEntity?
 
@@ -37,6 +40,9 @@ interface ClassDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertCues(cues: List<CueEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSoundEffects(soundEffects: List<SoundEffectEntity>)
 
     @Query("DELETE FROM segments WHERE classId = :classId")
     suspend fun deleteSegmentsForClass(classId: String)

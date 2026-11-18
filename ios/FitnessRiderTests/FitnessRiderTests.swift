@@ -2505,4 +2505,164 @@ final class FitnessRiderTests: XCTestCase {
         XCTAssertEqual(intensityBarHeightFraction(0), 0.2, accuracy: 0.0001)
         XCTAssertEqual(intensityBarHeightFraction(9), 1.0, accuracy: 0.0001)
     }
+
+    func testSoundEffectLibraryCompletenessAndHelpers() {
+        XCTAssertEqual(SoundEffectLibrary.presets.count, 19)
+        let ids = Set(SoundEffectLibrary.presets.map { $0.id })
+        XCTAssertEqual(ids.count, 19)
+        XCTAssertTrue(ids.contains("cheer"))
+        XCTAssertTrue(ids.contains("applause"))
+        XCTAssertTrue(ids.contains("stadium_cheer"))
+        XCTAssertTrue(ids.contains("small_applause"))
+        XCTAssertTrue(ids.contains("fanfare"))
+        XCTAssertTrue(ids.contains("level_up"))
+        XCTAssertTrue(ids.contains("victory"))
+        XCTAssertTrue(ids.contains("success_chime"))
+        XCTAssertTrue(ids.contains("countdown_beep"))
+        XCTAssertTrue(ids.contains("countdown5"))
+        XCTAssertTrue(ids.contains("whistle"))
+        XCTAssertTrue(ids.contains("airhorn"))
+        XCTAssertTrue(ids.contains("bell"))
+        XCTAssertTrue(ids.contains("heartbeat"))
+        XCTAssertTrue(ids.contains("drumroll"))
+        XCTAssertTrue(ids.contains("boing"))
+        XCTAssertTrue(ids.contains("fail_trombone"))
+        XCTAssertTrue(ids.contains("duck"))
+        XCTAssertTrue(ids.contains("laser"))
+        XCTAssertTrue(SoundEffectLibrary.presets.allSatisfy { !$0.scenarioHint.isEmpty })
+
+        XCTAssertEqual(SoundEffectLibrary.presets(category: .motivation).count, 8)
+        XCTAssertEqual(SoundEffectLibrary.presets(category: .countdown).count, 7)
+        XCTAssertEqual(SoundEffectLibrary.presets(category: .fun).count, 4)
+
+        XCTAssertTrue(SoundEffectLibrary.isSupportedAudioFileName("horn.mp3"))
+        XCTAssertTrue(SoundEffectLibrary.isSupportedAudioFileName("bell.WAV"))
+        XCTAssertFalse(SoundEffectLibrary.isSupportedAudioFileName("notes.txt"))
+
+        let presetEffect = WorkoutSoundEffect(segmentId: UUID(), offsetMs: 5000, effectId: "countdown5")
+        XCTAssertEqual(soundEffectDisplayTitle(presetEffect), "語音倒數五秒")
+        XCTAssertEqual(soundEffectEmoji("countdown5"), "⏱️")
+
+        let customBuilt = buildCustomWorkoutSoundEffect(segmentId: UUID(), offsetMs: 12000, customFileName: "coach_shout.mp3")
+        XCTAssertEqual(customBuilt.effectId, SoundEffectLibrary.customEffectId)
+        XCTAssertEqual(customBuilt.title, "coach_shout")
+        XCTAssertEqual(soundEffectEmoji(customBuilt.effectId), "🔊")
+
+        XCTAssertEqual(clampedSoundEffectOffsetMs(-500, durationMs: 120_000), 0)
+        XCTAssertEqual(clampedSoundEffectOffsetMs(150_000, durationMs: 120_000), 120_000)
+        XCTAssertEqual(clampedSoundEffectOffsetMs(45_000, durationMs: 120_000), 45_000)
+    }
+
+    func testTriggeredSoundEffectsAndSorting() {
+        let e0 = WorkoutSoundEffect(id: UUID(), offsetMs: 0, effectId: "whistle")
+        let e1 = WorkoutSoundEffect(id: UUID(), offsetMs: 15_000, effectId: "cheer")
+        let e2 = WorkoutSoundEffect(id: UUID(), offsetMs: 45_000, effectId: "countdown5")
+        let ordered = sortedSoundEffects([e2, e0, e1])
+        XCTAssertEqual(ordered.map { $0.id }, [e0.id, e1.id, e2.id])
+
+        let atStart = triggeredSoundEffects(effects: ordered, previousOffsetMs: -1, currentOffsetMs: 100, triggeredIds: [])
+        XCTAssertEqual(atStart.map { $0.id }, [e0.id])
+
+        let alreadyTriggered = triggeredSoundEffects(effects: ordered, previousOffsetMs: 14_900, currentOffsetMs: 15_100, triggeredIds: [e1.id])
+        XCTAssertTrue(alreadyTriggered.isEmpty)
+
+        let crossed = triggeredSoundEffects(effects: ordered, previousOffsetMs: 14_900, currentOffsetMs: 15_100, triggeredIds: [e0.id])
+        XCTAssertEqual(crossed.map { $0.id }, [e1.id])
+
+        let seekForwardJump = triggeredSoundEffects(effects: ordered, previousOffsetMs: 1000, currentOffsetMs: 50_000, triggeredIds: [])
+        XCTAssertTrue(seekForwardJump.isEmpty)
+
+        let seekBackward = triggeredSoundEffects(effects: ordered, previousOffsetMs: 20_000, currentOffsetMs: 15_000, triggeredIds: [])
+        XCTAssertTrue(seekBackward.isEmpty)
+    }
+
+    func testSoundEffectsPersistenceAndRiderClassArchive() throws {
+        let sfxDir = SQLiteDatabase.shared.soundEffectsDirectoryURL
+        let customFile = "test_sfx_\(UUID().uuidString.prefix(8)).wav"
+        let customURL = sfxDir.appendingPathComponent(customFile)
+        try Data("RIFF0000WAVE".utf8).write(to: customURL)
+        defer { try? FileManager.default.removeItem(at: customURL) }
+
+        let classId = UUID()
+        let segId = UUID()
+        let workoutClass = WorkoutClass(
+            id: classId,
+            title: "音效持久化測試課表",
+            author: "Coach",
+            segments: [
+                WorkoutSegment(
+                    id: segId,
+                    classId: classId,
+                    orderIndex: 0,
+                    title: "衝刺段",
+                    musicFileName: "sprint.mp3",
+                    durationMs: 180_000,
+                    cues: [
+                        WorkoutCue(id: UUID(), segmentId: segId, offsetMs: 10_000)
+                    ],
+                    soundEffects: [
+                        WorkoutSoundEffect(
+                            id: UUID(),
+                            segmentId: segId,
+                            offsetMs: 30_000,
+                            effectId: "cheer",
+                            title: "全場歡呼"
+                        ),
+                        WorkoutSoundEffect(
+                            id: UUID(),
+                            segmentId: segId,
+                            offsetMs: 120_000,
+                            effectId: SoundEffectLibrary.customEffectId,
+                            title: "教練彩蛋",
+                            customFileName: customFile
+                        )
+                    ]
+                )
+            ]
+        )
+
+        ClassRepository.shared.saveClass(workoutClass)
+        defer { ClassRepository.shared.deleteClass(byId: classId) }
+
+        let fetched = ClassRepository.shared.fetchClass(byId: classId)
+        XCTAssertEqual(fetched?.segments.first?.soundEffects.count, 2)
+        XCTAssertEqual(fetched?.segments.first?.soundEffects.first?.effectId, "cheer")
+        XCTAssertEqual(fetched?.segments.first?.soundEffects.last?.customFileName, customFile)
+
+        let archiveURL = try RiderClassArchiveService.shared.exportRiderClass(for: workoutClass)
+        defer { try? FileManager.default.removeItem(at: archiveURL) }
+
+        try? FileManager.default.removeItem(at: customURL)
+
+        let imported = try RiderClassArchiveService.shared.importRiderClass(from: archiveURL)
+        defer {
+            if let importedCustom = imported.segments.first?.soundEffects.last?.customFileName, !importedCustom.isEmpty {
+                try? FileManager.default.removeItem(at: sfxDir.appendingPathComponent(importedCustom))
+            }
+            ClassRepository.shared.deleteClass(byId: imported.id)
+        }
+
+        XCTAssertNotEqual(imported.id, classId)
+        XCTAssertEqual(imported.segments.first?.soundEffects.count, 2)
+        let importedCustomName = try XCTUnwrap(imported.segments.first?.soundEffects.last?.customFileName)
+        XCTAssertEqual(importedCustomName, customFile)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: sfxDir.appendingPathComponent(importedCustomName).path))
+
+        let legacyJson = """
+        {
+          "id": "11111111-1111-1111-1111-111111111111",
+          "classId": "22222222-2222-2222-2222-222222222222",
+          "orderIndex": 0,
+          "title": "舊版段落",
+          "musicFileName": "warm.mp3",
+          "durationMs": 60000,
+          "baseBpm": 120.0,
+          "playbackRate": 1.0,
+          "intensityZone": 2,
+          "cues": []
+        }
+        """
+        let decodedLegacySegment = try JSONDecoder().decode(WorkoutSegment.self, from: Data(legacyJson.utf8))
+        XCTAssertTrue(decodedLegacySegment.soundEffects.isEmpty)
+    }
 }

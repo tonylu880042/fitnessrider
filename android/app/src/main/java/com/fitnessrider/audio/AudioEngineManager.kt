@@ -9,10 +9,13 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.fitnessrider.data.ClassRepository
 import com.fitnessrider.data.MusicSource
 import com.fitnessrider.model.AppSettings
+import com.fitnessrider.model.SoundEffectLibrary
 import com.fitnessrider.model.WorkoutClass
 import com.fitnessrider.model.WorkoutSegment
+import com.fitnessrider.model.WorkoutSoundEffect
 import com.fitnessrider.model.isStreamingSegment
 import com.fitnessrider.model.shouldCorrectDuration
+import com.fitnessrider.model.triggeredSoundEffects
 import com.fitnessrider.model.withRecalculatedTotals
 import com.google.firebase.crashlytics.FirebaseCrashlytics
 import kotlinx.coroutines.*
@@ -170,6 +173,9 @@ class AudioEngineManager(private val context: Context) {
     private val _currentSegmentIndex = MutableStateFlow(0)
     val currentSegmentIndex: StateFlow<Int> = _currentSegmentIndex.asStateFlow()
 
+    private val _lastTriggeredSoundEffect = MutableStateFlow<WorkoutSoundEffect?>(null)
+    val lastTriggeredSoundEffect: StateFlow<WorkoutSoundEffect?> = _lastTriggeredSoundEffect.asStateFlow()
+
     var currentClass: WorkoutClass? = null
         private set
 
@@ -181,7 +187,13 @@ class AudioEngineManager(private val context: Context) {
         }
 
     private var progressJob: Job? = null
+    private var sfxBannerJob: Job? = null
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    private val soundEffectPlayer = SoundEffectPlayer(context)
+    private var playerVolumes = floatArrayOf(1.0f, 1.0f)
+    private var sfxDuckMultiplier = 1.0f
+    private var lastSfxCheckOffsetMs = -1
+    private val triggeredSfxIds = mutableSetOf<String>()
 
     private var lastBeepSecond = -1
     private var lastObservedPositionMs = -1L
@@ -207,6 +219,31 @@ class AudioEngineManager(private val context: Context) {
     init {
         setupPlayerListener(playerA, 0)
         setupPlayerListener(playerB, 1)
+        soundEffectPlayer.onDuckingChanged = { isDucking ->
+            applySoundEffectDucking(isDucking)
+        }
+    }
+
+    private fun playerIndexFor(player: ExoPlayer): Int = if (player === playerA) 0 else 1
+
+    private fun setLogicalVolume(playerIndex: Int, volume: Float) {
+        val clamped = volume.coerceIn(0f, 1f)
+        playerVolumes[playerIndex] = clamped
+        val player = if (playerIndex == 0) playerA else playerB
+        player.volume = clamped * sfxDuckMultiplier
+    }
+
+    private fun getLogicalVolume(playerIndex: Int): Float = playerVolumes[playerIndex]
+
+    private fun applySoundEffectDucking(isDucking: Boolean) {
+        sfxDuckMultiplier = if (isDucking) 0.22f else 1.0f
+        playerA.volume = playerVolumes[0] * sfxDuckMultiplier
+        playerB.volume = playerVolumes[1] * sfxDuckMultiplier
+    }
+
+    private fun resetSoundEffectTriggerState(initialOffsetMs: Int = -1) {
+        lastSfxCheckOffsetMs = initialOffsetMs
+        triggeredSfxIds.clear()
     }
 
     private fun setupPlayerListener(player: ExoPlayer, playerIndex: Int) {
@@ -250,9 +287,10 @@ class AudioEngineManager(private val context: Context) {
 
     private fun loadCurrentSegment() {
         val segment = currentSegment ?: return
+        resetSoundEffectTriggerState()
         setRate(if (isStreamingSegment(segment)) 1.0 else segment.playbackRate)
         loadSegmentOnPlayer(activePlayer, segment)
-        activePlayer.volume = 1.0f
+        setLogicalVolume(activePlayerIndex, 1.0f)
         _currentDurationSeconds.value = (segment.durationMs / 1000.0)
         _currentOffsetSeconds.value = 0.0
     }
@@ -307,6 +345,8 @@ class AudioEngineManager(private val context: Context) {
         clearManualTail()
         val clamped = seconds.coerceIn(0.0, _currentDurationSeconds.value)
         _currentOffsetSeconds.value = clamped
+        val initialOffsetMs = if (clamped <= 0.0) -1 else (clamped * 1000).toInt()
+        resetSoundEffectTriggerState(initialOffsetMs)
         if (activePlayer.mediaItemCount > 0) {
             activePlayer.seekTo((clamped * 1000).toLong())
         }
@@ -383,16 +423,16 @@ class AudioEngineManager(private val context: Context) {
             return
         }
 
-        val tailStartVolume = activePlayer.volume
+        val tailStartVolume = getLogicalVolume(activePlayerIndex)
         clearManualTail()
         val tailPlayerIndex = crossfadeCoordinator.activePlayerIndex
-        val tailPlayer = if (tailPlayerIndex == 0) playerA else playerB
         crossfadeCoordinator.swapActivePlayerForManualJump(index)
         _currentSegmentIndex.value = index
+        resetSoundEffectTriggerState()
 
         setRate(targetSegment.playbackRate)
         loadSegmentOnPlayer(activePlayer, targetSegment)
-        activePlayer.volume = 0.0f
+        setLogicalVolume(activePlayerIndex, 0.0f)
         _currentDurationSeconds.value = targetSegment.durationMs / 1000.0
         _currentOffsetSeconds.value = 0.0
 
@@ -400,7 +440,7 @@ class AudioEngineManager(private val context: Context) {
         manualTailDuration = fadeDuration
         manualTailElapsed = 0.0
         manualTailStartVolume = tailStartVolume
-        tailPlayer.volume = tailStartVolume
+        setLogicalVolume(tailPlayerIndex, tailStartVolume)
 
         val hasAudio = targetSegment.musicFileName.isNotBlank() &&
             MusicSource.exists(context, repository, targetSegment.musicFileName)
@@ -430,6 +470,7 @@ class AudioEngineManager(private val context: Context) {
 
         _isCrossfading.value = false
         _currentSegmentIndex.value = targetIndex
+        resetSoundEffectTriggerState((elapsed * 1000).toInt())
 
         val newSegment = currentSegment
         if (newSegment != null) {
@@ -448,25 +489,25 @@ class AudioEngineManager(private val context: Context) {
         manualTailStartVolume = 1.0f
 
         val (_, fadeIn) = CrossfadeCalculator.calculateEqualPowerVolumes(progress)
-        oldActivePlayer.volume = CrossfadeCalculator.manualTailVolume(1.0f, progress)
-        newActivePlayer.volume = fadeIn
+        setLogicalVolume(playerIndexFor(oldActivePlayer), CrossfadeCalculator.manualTailVolume(1.0f, progress))
+        setLogicalVolume(playerIndexFor(newActivePlayer), fadeIn)
     }
 
     private fun jumpDuringCrossfadeToOtherSegment(index: Int, targetSegment: WorkoutSegment, fadeDuration: Double) {
-        val activeVolume = activePlayer.volume
-        val incomingVolume = incomingPlayer.volume
+        val activeVolume = getLogicalVolume(activePlayerIndex)
+        val incomingVolume = getLogicalVolume(playerIndexFor(incomingPlayer))
         val incomingIsTail = CrossfadeCalculator.isIncomingTrackTheTail(activeVolume, incomingVolume)
         val tailStartVolume = if (incomingIsTail) incomingVolume else activeVolume
 
         val tailPlayerIndex = crossfadeCoordinator.resolveManualJumpDuringCrossfade(index, flipActivePlayer = !incomingIsTail)
-        val tailPlayer = if (tailPlayerIndex == 0) playerA else playerB
 
         _isCrossfading.value = false
         _currentSegmentIndex.value = index
+        resetSoundEffectTriggerState()
 
         setRate(targetSegment.playbackRate)
         loadSegmentOnPlayer(activePlayer, targetSegment)
-        activePlayer.volume = 0.0f
+        setLogicalVolume(activePlayerIndex, 0.0f)
         _currentDurationSeconds.value = targetSegment.durationMs / 1000.0
         _currentOffsetSeconds.value = 0.0
 
@@ -474,7 +515,7 @@ class AudioEngineManager(private val context: Context) {
         manualTailDuration = fadeDuration
         manualTailElapsed = 0.0
         manualTailStartVolume = tailStartVolume
-        tailPlayer.volume = tailStartVolume
+        setLogicalVolume(tailPlayerIndex, tailStartVolume)
 
         val hasAudio = targetSegment.musicFileName.isNotBlank() &&
             MusicSource.exists(context, repository, targetSegment.musicFileName)
@@ -487,13 +528,13 @@ class AudioEngineManager(private val context: Context) {
         manualTailPlayerOrNull()?.let { tailPlayer ->
             tailPlayer.pause()
             tailPlayer.clearMediaItems()
-            tailPlayer.volume = 1.0f
+            setLogicalVolume(playerIndexFor(tailPlayer), 1.0f)
         }
         manualTailPlayerIndex = null
         manualTailDuration = 0.0
         manualTailElapsed = 0.0
         manualTailStartVolume = 1.0f
-        activePlayer.volume = 1.0f
+        setLogicalVolume(activePlayerIndex, 1.0f)
     }
 
     private fun updateManualTail() {
@@ -505,8 +546,8 @@ class AudioEngineManager(private val context: Context) {
             return
         }
         val (_, fadeIn) = CrossfadeCalculator.calculateEqualPowerVolumes(progress)
-        tailPlayer.volume = CrossfadeCalculator.manualTailVolume(manualTailStartVolume, progress)
-        activePlayer.volume = fadeIn
+        setLogicalVolume(playerIndexFor(tailPlayer), CrossfadeCalculator.manualTailVolume(manualTailStartVolume, progress))
+        setLogicalVolume(activePlayerIndex, fadeIn)
     }
 
     private fun startCrossfade(effectiveDuration: Double) {
@@ -521,7 +562,7 @@ class AudioEngineManager(private val context: Context) {
 
         loadSegmentOnPlayer(incomingPlayer, nextSegment)
         incomingPlayer.playbackParameters = PlaybackParameters(nextSegment.playbackRate.toFloat(), 1.0f)
-        incomingPlayer.volume = 0.0f
+        setLogicalVolume(playerIndexFor(incomingPlayer), 0.0f)
 
         val hasIncomingAudio = nextSegment.musicFileName.isNotBlank() &&
             MusicSource.exists(context, repository, nextSegment.musicFileName)
@@ -532,8 +573,8 @@ class AudioEngineManager(private val context: Context) {
         val remaining = (_currentDurationSeconds.value - _currentOffsetSeconds.value).coerceAtLeast(0.0)
         val progress = 1.0 - (remaining / effectiveDuration)
         val (fadeOut, fadeIn) = CrossfadeCalculator.calculateEqualPowerVolumes(progress)
-        activePlayer.volume = fadeOut
-        incomingPlayer.volume = fadeIn
+        setLogicalVolume(activePlayerIndex, fadeOut)
+        setLogicalVolume(playerIndexFor(incomingPlayer), fadeIn)
     }
 
     private fun updateCrossfade(effectiveDuration: Double, remaining: Double) {
@@ -544,8 +585,8 @@ class AudioEngineManager(private val context: Context) {
 
         val progress = 1.0 - (remaining / effectiveDuration)
         val (fadeOut, fadeIn) = CrossfadeCalculator.calculateEqualPowerVolumes(progress)
-        activePlayer.volume = fadeOut
-        incomingPlayer.volume = fadeIn
+        setLogicalVolume(activePlayerIndex, fadeOut)
+        setLogicalVolume(playerIndexFor(incomingPlayer), fadeIn)
     }
 
     private fun finishCrossfade(effectiveDuration: Double) {
@@ -555,14 +596,15 @@ class AudioEngineManager(private val context: Context) {
         val didFinish = crossfadeCoordinator.finishCrossfade {
             oldPlayer.pause()
             oldPlayer.clearMediaItems()
-            oldPlayer.volume = 1.0f
-            newPlayer.volume = 1.0f
+            setLogicalVolume(playerIndexFor(oldPlayer), 1.0f)
+            setLogicalVolume(playerIndexFor(newPlayer), 1.0f)
         }
         if (!didFinish) return
         breadcrumb("finishCrossfade")
 
         _isCrossfading.value = false
         _currentSegmentIndex.value = crossfadeCoordinator.currentSegmentIndex
+        resetSoundEffectTriggerState((effectiveDuration * 1000).toInt())
 
         val newSegment = currentSegment
         if (newSegment != null) {
@@ -583,8 +625,8 @@ class AudioEngineManager(private val context: Context) {
         _isCrossfading.value = false
         incomingPlayer.pause()
         incomingPlayer.clearMediaItems()
-        incomingPlayer.volume = 1.0f
-        activePlayer.volume = 1.0f
+        setLogicalVolume(playerIndexFor(incomingPlayer), 1.0f)
+        setLogicalVolume(activePlayerIndex, 1.0f)
     }
 
     private fun handleTrackEnded(endedPlayerIndex: Int) {
@@ -677,6 +719,7 @@ class AudioEngineManager(private val context: Context) {
                 }
 
                 checkCueCountdown()
+                checkScheduledSoundEffects()
                 delay(100)
             }
         }
@@ -758,8 +801,73 @@ class AudioEngineManager(private val context: Context) {
         }
     }
 
+    private fun checkScheduledSoundEffects() {
+        val seg = currentSegment ?: return
+        val currentMs = (_currentOffsetSeconds.value * 1000).toInt()
+        val matches = triggeredSoundEffects(
+            effects = seg.soundEffects,
+            previousOffsetMs = lastSfxCheckOffsetMs,
+            currentOffsetMs = currentMs,
+            triggeredIds = triggeredSfxIds
+        )
+        lastSfxCheckOffsetMs = currentMs
+        for (effect in matches) {
+            triggeredSfxIds.add(effect.id)
+            playSoundEffect(effect)
+        }
+    }
+
+    fun playSoundEffect(effect: WorkoutSoundEffect) {
+        soundEffectPlayer.play(effect)
+        showTriggeredSoundEffectBanner(effect)
+    }
+
+    fun playPresetSoundEffect(effectId: String) {
+        val preset = SoundEffectLibrary.preset(effectId) ?: return
+        playSoundEffect(
+            WorkoutSoundEffect(
+                segmentId = currentSegment?.id ?: "",
+                offsetMs = (_currentOffsetSeconds.value * 1000).toInt(),
+                effectId = preset.id,
+                title = preset.title
+            )
+        )
+    }
+
+    fun playCustomSoundEffect(fileName: String) {
+        val dotIndex = fileName.lastIndexOf('.')
+        val cleanTitle = if (dotIndex > 0) fileName.substring(0, dotIndex) else fileName
+        playSoundEffect(
+            WorkoutSoundEffect(
+                segmentId = currentSegment?.id ?: "",
+                offsetMs = (_currentOffsetSeconds.value * 1000).toInt(),
+                effectId = SoundEffectLibrary.CUSTOM_EFFECT_ID,
+                title = cleanTitle,
+                customFileName = fileName
+            )
+        )
+    }
+
+    fun stopAllSoundEffects() {
+        soundEffectPlayer.stopAll()
+        sfxBannerJob?.cancel()
+        _lastTriggeredSoundEffect.value = null
+    }
+
+    private fun showTriggeredSoundEffectBanner(effect: WorkoutSoundEffect) {
+        _lastTriggeredSoundEffect.value = effect
+        sfxBannerJob?.cancel()
+        sfxBannerJob = scope.launch {
+            delay(2600)
+            if (_lastTriggeredSoundEffect.value?.id == effect.id) {
+                _lastTriggeredSoundEffect.value = null
+            }
+        }
+    }
+
     fun release() {
         stopProgressTracking()
+        stopAllSoundEffects()
         playerA.release()
         playerB.release()
     }

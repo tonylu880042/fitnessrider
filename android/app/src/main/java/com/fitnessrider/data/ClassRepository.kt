@@ -19,6 +19,13 @@ class ClassRepository(val context: Context) {
             return dir
         }
 
+    val soundEffectsDirectory: File
+        get() {
+            val dir = File(context.filesDir, "SoundEffects")
+            if (!dir.exists()) dir.mkdirs()
+            return dir
+        }
+
     fun getAllClassesFlow(): Flow<List<WorkoutClass>> {
         return dao.getAllClasses().map { entities ->
             entities.map { entity ->
@@ -42,6 +49,16 @@ class ClassRepository(val context: Context) {
                             reminders = remindersList
                         )
                     }
+                    val soundEffects = dao.getSoundEffectsForSegment(segEntity.id).map { sfxEntity ->
+                        WorkoutSoundEffect(
+                            id = sfxEntity.id,
+                            segmentId = sfxEntity.segmentId,
+                            offsetMs = sfxEntity.offsetMs,
+                            effectId = sfxEntity.effectId,
+                            title = sfxEntity.title,
+                            customFileName = sfxEntity.customFileName
+                        )
+                    }
                     WorkoutSegment(
                         id = segEntity.id,
                         classId = segEntity.classId,
@@ -52,7 +69,8 @@ class ClassRepository(val context: Context) {
                         baseBpm = segEntity.baseBpm,
                         playbackRate = segEntity.playbackRate,
                         intensityZone = segEntity.intensityZone,
-                        cues = cues
+                        cues = cues,
+                        soundEffects = soundEffects
                     )
                 }
                 WorkoutClass(
@@ -91,6 +109,16 @@ class ClassRepository(val context: Context) {
                     reminders = remindersList
                 )
             }
+            val soundEffects = dao.getSoundEffectsForSegment(segEntity.id).map { sfxEntity ->
+                WorkoutSoundEffect(
+                    id = sfxEntity.id,
+                    segmentId = sfxEntity.segmentId,
+                    offsetMs = sfxEntity.offsetMs,
+                    effectId = sfxEntity.effectId,
+                    title = sfxEntity.title,
+                    customFileName = sfxEntity.customFileName
+                )
+            }
             WorkoutSegment(
                 id = segEntity.id,
                 classId = segEntity.classId,
@@ -101,7 +129,8 @@ class ClassRepository(val context: Context) {
                 baseBpm = segEntity.baseBpm,
                 playbackRate = segEntity.playbackRate,
                 intensityZone = segEntity.intensityZone,
-                cues = cues
+                cues = cues,
+                soundEffects = soundEffects
             )
         }
         return WorkoutClass(
@@ -165,6 +194,20 @@ class ClassRepository(val context: Context) {
             }
         }
         dao.insertCues(cueEntities)
+
+        val soundEffectEntities = workoutClass.segments.flatMap { seg ->
+            seg.soundEffects.map { effect ->
+                SoundEffectEntity(
+                    id = effect.id,
+                    segmentId = seg.id,
+                    offsetMs = effect.offsetMs,
+                    effectId = effect.effectId,
+                    title = effect.title,
+                    customFileName = effect.customFileName
+                )
+            }
+        }
+        dao.insertSoundEffects(soundEffectEntities)
     }
 
     suspend fun updateSegmentTrack(segmentId: String, durationMs: Int, baseBpm: Double?) {

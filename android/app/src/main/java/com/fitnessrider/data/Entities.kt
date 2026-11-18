@@ -65,6 +65,27 @@ data class CueEntity(
     val remindersJson: String = "[]"
 )
 
+@Entity(
+    tableName = "sound_effects",
+    foreignKeys = [
+        ForeignKey(
+            entity = SegmentEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["segmentId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index("segmentId")]
+)
+data class SoundEffectEntity(
+    @PrimaryKey val id: String,
+    val segmentId: String,
+    val offsetMs: Int,
+    val effectId: String,
+    val title: String,
+    @ColumnInfo(defaultValue = "''") val customFileName: String = ""
+)
+
 @Entity(tableName = "waveform_cache")
 data class WaveformEntity(
     @PrimaryKey val fileName: String,

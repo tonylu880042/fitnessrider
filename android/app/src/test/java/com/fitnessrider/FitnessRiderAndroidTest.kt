@@ -2805,4 +2805,155 @@ class FitnessRiderAndroidTest {
         assertFalse(isPlaybackStalled(29))
         assertTrue(isPlaybackStalled(30))
     }
+
+    @Test
+    fun testSoundEffectLibraryCompletenessAndHelpers() {
+        assertEquals(19, SoundEffectLibrary.presets.size)
+        val ids = SoundEffectLibrary.presets.map { it.id }.toSet()
+        assertEquals(19, ids.size)
+        assertTrue("cheer" in ids)
+        assertTrue("applause" in ids)
+        assertTrue("stadium_cheer" in ids)
+        assertTrue("small_applause" in ids)
+        assertTrue("fanfare" in ids)
+        assertTrue("level_up" in ids)
+        assertTrue("success_chime" in ids)
+        assertTrue("countdown_beep" in ids)
+        assertTrue("countdown5" in ids)
+        assertTrue("heartbeat" in ids)
+        assertTrue("whistle" in ids)
+        assertTrue("airhorn" in ids)
+        assertTrue("boing" in ids)
+        assertTrue("fail_trombone" in ids)
+        assertTrue(SoundEffectLibrary.presets.all { it.scenarioHint.isNotBlank() })
+
+        assertTrue(SoundEffectLibrary.presets(SoundEffectCategory.MOTIVATION).isNotEmpty())
+        assertTrue(SoundEffectLibrary.presets(SoundEffectCategory.COUNTDOWN).isNotEmpty())
+        assertTrue(SoundEffectLibrary.presets(SoundEffectCategory.FUN).isNotEmpty())
+
+        assertTrue(SoundEffectLibrary.isSupportedAudioFileName("horn.mp3"))
+        assertTrue(SoundEffectLibrary.isSupportedAudioFileName("bell.WAV"))
+        assertFalse(SoundEffectLibrary.isSupportedAudioFileName("notes.txt"))
+
+        val presetEffect = WorkoutSoundEffect(id = "e1", segmentId = "s1", offsetMs = 5000, effectId = "countdown5")
+        assertEquals("語音倒數五秒", soundEffectDisplayTitle(presetEffect))
+        assertEquals("⏱️", soundEffectEmoji("countdown5"))
+        assertEquals("起跑倒數嗶聲", soundEffectDisplayTitle(WorkoutSoundEffect(effectId = "countdown_beep")))
+        assertEquals("🚦", soundEffectEmoji("countdown_beep"))
+        assertEquals("🔊", soundEffectEmoji("custom"))
+
+        val customEffect = buildCustomWorkoutSoundEffect("s1", 9000, "coach_laugh.m4a")
+        assertEquals(SoundEffectLibrary.CUSTOM_EFFECT_ID, customEffect.effectId)
+        assertEquals("coach_laugh", soundEffectDisplayTitle(customEffect))
+        assertEquals("coach_laugh.m4a", customEffect.customFileName)
+
+        assertEquals(
+            listOf("a.mp3", "b.wav", "Z.m4a"),
+            customSoundEffectFileNames(listOf("Z.m4a", "ignore.txt", "b.wav", "a.mp3", "readme.md"))
+        )
+
+        assertEquals(0, clampedSoundEffectOffsetMs(-500, 120_000))
+        assertEquals(120_000, clampedSoundEffectOffsetMs(150_000, 120_000))
+        assertEquals(45_000, clampedSoundEffectOffsetMs(45_000, 120_000))
+    }
+
+    @Test
+    fun testTriggeredSoundEffectsAndSorting() {
+        val e0 = WorkoutSoundEffect(id = "e0", offsetMs = 0, effectId = "whistle")
+        val e1 = WorkoutSoundEffect(id = "e1", offsetMs = 15_000, effectId = "cheer")
+        val e2 = WorkoutSoundEffect(id = "e2", offsetMs = 45_000, effectId = "countdown5")
+        val ordered = sortedSoundEffects(listOf(e2, e0, e1))
+        assertEquals(listOf("e0", "e1", "e2"), ordered.map { it.id })
+
+        val atStart = triggeredSoundEffects(ordered, previousOffsetMs = -1, currentOffsetMs = 100, triggeredIds = emptySet())
+        assertEquals(listOf("e0"), atStart.map { it.id })
+
+        val alreadyTriggered = triggeredSoundEffects(ordered, previousOffsetMs = 14_900, currentOffsetMs = 15_100, triggeredIds = setOf("e1"))
+        assertTrue(alreadyTriggered.isEmpty())
+
+        val crossed = triggeredSoundEffects(ordered, previousOffsetMs = 14_900, currentOffsetMs = 15_100, triggeredIds = setOf("e0"))
+        assertEquals(listOf("e1"), crossed.map { it.id })
+
+        val seekForwardJump = triggeredSoundEffects(ordered, previousOffsetMs = 1000, currentOffsetMs = 50_000, triggeredIds = emptySet())
+        assertTrue(seekForwardJump.isEmpty())
+
+        val seekBackward = triggeredSoundEffects(ordered, previousOffsetMs = 20_000, currentOffsetMs = 15_000, triggeredIds = emptySet())
+        assertTrue(seekBackward.isEmpty())
+    }
+
+    @Test
+    fun testSoundEffectsArchiveSerializationAndLegacyCompatibility() {
+        val testClass = WorkoutClass(
+            id = "sfx-class-1",
+            title = "音效測試課表",
+            segments = listOf(
+                WorkoutSegment(
+                    id = "sfx-seg-1",
+                    classId = "sfx-class-1",
+                    title = "衝刺歡呼段",
+                    musicFileName = "sprint.mp3",
+                    durationMs = 180_000,
+                    cues = listOf(
+                        WorkoutCue(id = "c1", segmentId = "sfx-seg-1", offsetMs = 10_000)
+                    ),
+                    soundEffects = listOf(
+                        WorkoutSoundEffect(
+                            id = "s1",
+                            segmentId = "sfx-seg-1",
+                            offsetMs = 30_000,
+                            effectId = "cheer",
+                            title = "全場歡呼"
+                        ),
+                        WorkoutSoundEffect(
+                            id = "s2",
+                            segmentId = "sfx-seg-1",
+                            offsetMs = 120_000,
+                            effectId = SoundEffectLibrary.CUSTOM_EFFECT_ID,
+                            title = "教練彩蛋",
+                            customFileName = "joke.wav"
+                        )
+                    )
+                )
+            )
+        )
+
+        val json = RiderClassArchiveService.serializeClassToJson(testClass)
+        val decoded = RiderClassArchiveService.deserializeJsonToClass(json)
+        assertEquals(2, decoded.segments[0].soundEffects.size)
+        assertEquals("cheer", decoded.segments[0].soundEffects[0].effectId)
+        assertEquals(30_000, decoded.segments[0].soundEffects[0].offsetMs)
+        assertEquals("joke.wav", decoded.segments[0].soundEffects[1].customFileName)
+
+        val regenerated = RiderClassArchiveService.regenerateIds(decoded)
+        assertNotEquals("s1", regenerated.segments[0].soundEffects[0].id)
+        assertEquals(regenerated.segments[0].id, regenerated.segments[0].soundEffects[0].segmentId)
+        assertEquals("joke.wav", regenerated.segments[0].soundEffects[1].customFileName)
+
+        val legacyJson = """
+            {
+              "id": "legacy-1",
+              "title": "舊版無音效課表",
+              "author": "Coach",
+              "createdAt": 1700000000.0,
+              "totalDurationMs": 60000,
+              "estimatedCalories": 50.0,
+              "segments": [
+                {
+                  "id": "seg-1",
+                  "classId": "legacy-1",
+                  "orderIndex": 0,
+                  "title": "暖身",
+                  "musicFileName": "warm.mp3",
+                  "durationMs": 60000,
+                  "baseBpm": 120.0,
+                  "playbackRate": 1.0,
+                  "intensityZone": 2,
+                  "cues": []
+                }
+              ]
+            }
+        """.trimIndent()
+        val legacyDecoded = RiderClassArchiveService.deserializeJsonToClass(legacyJson)
+        assertTrue(legacyDecoded.segments[0].soundEffects.isEmpty())
+    }
 }

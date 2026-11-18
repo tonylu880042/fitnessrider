@@ -90,6 +90,7 @@ public struct WorkoutHUDView: View {
     @State private var hasStartedClass: Bool = false
     @State private var rider3dRpmViewOn: Bool = false
     @State private var isShowingRider3DViewPanel: Bool = false
+    @State private var isShowingSoundboardPanel: Bool = false
     @FocusState private var isPlaylistSearchFocused: Bool
 
     private let reminderTimer = Timer.publish(every: 4.0, on: .main, in: .common).autoconnect()
@@ -218,6 +219,156 @@ public struct WorkoutHUDView: View {
                 .shadow(radius: 12)
             }
         }
+    }
+
+    private func liveSoundboardPanel(scale: CGFloat) -> some View {
+        let customFiles = SoundEffectPlayer.shared.listCustomFiles()
+        let orderedScheduled = sortedSoundEffects(activeSegment?.soundEffects ?? [])
+
+        return GeometryReader { proxy in
+            let cardWidth = min(proxy.size.width * 0.86, 860)
+            let maxCardHeight = min(proxy.size.height * 0.84, 560)
+            ZStack {
+                Color.black.opacity(0.35)
+                    .ignoresSafeArea()
+                    .onTapGesture { isShowingSoundboardPanel = false }
+
+                VStack(spacing: 0) {
+                    HStack(spacing: 8) {
+                        Text("🎛️")
+                            .font(.system(size: 20 * scale))
+                        Text("現場音效盤")
+                            .font(.system(size: 18 * scale, weight: .bold))
+                            .foregroundColor(FitnessRiderTheme.textPrimary)
+                        Spacer()
+                        Button("停止音效") {
+                            audioManager.stopAllSoundEffects()
+                        }
+                        .font(.system(size: 14 * scale, weight: .bold))
+                        .foregroundColor(FitnessRiderTheme.accentRed)
+                        .padding(.horizontal, 8)
+
+                        Button("關閉") {
+                            isShowingSoundboardPanel = false
+                        }
+                        .font(.system(size: 14 * scale, weight: .bold))
+                        .foregroundColor(FitnessRiderTheme.topBarGreenDark)
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 12)
+                    .background(FitnessRiderTheme.cardHeaderBackground)
+
+                    Divider()
+
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 12) {
+                            if !orderedScheduled.isEmpty {
+                                Text("本段預設音效")
+                                    .font(.system(size: 13 * scale, weight: .bold))
+                                    .foregroundColor(FitnessRiderTheme.textSecondary)
+
+                                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
+                                    ForEach(orderedScheduled.prefix(4)) { effect in
+                                        let sec = effect.offsetMs / 1000
+                                        soundboardPadCard(
+                                            emoji: soundEffectEmoji(effect.effectId),
+                                            title: soundEffectDisplayTitle(effect),
+                                            subtitle: String(format: "%02d:%02d", sec / 60, sec % 60),
+                                            accentColor: FitnessRiderTheme.topBarGreenDark,
+                                            scale: scale
+                                        ) {
+                                            audioManager.playSoundEffect(effect)
+                                        }
+                                    }
+                                }
+                            }
+
+                            ForEach([SoundEffectCategory.motivation, .countdown, .fun]) { category in
+                                Text(category.localizedTitle)
+                                    .font(.system(size: 13 * scale, weight: .bold))
+                                    .foregroundColor(FitnessRiderTheme.textSecondary)
+
+                                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
+                                    ForEach(SoundEffectLibrary.presets(category: category)) { preset in
+                                        soundboardPadCard(
+                                            emoji: preset.emoji,
+                                            title: preset.title,
+                                            subtitle: nil,
+                                            accentColor: FitnessRiderTheme.accentOrange,
+                                            scale: scale
+                                        ) {
+                                            audioManager.playPresetSoundEffect(preset.id)
+                                        }
+                                    }
+                                }
+                            }
+
+                            if !customFiles.isEmpty {
+                                Text(SoundEffectCategory.custom.localizedTitle)
+                                    .font(.system(size: 13 * scale, weight: .bold))
+                                    .foregroundColor(FitnessRiderTheme.textSecondary)
+
+                                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
+                                    ForEach(customFiles, id: \.self) { fileName in
+                                        let title = (fileName as NSString).deletingPathExtension
+                                        soundboardPadCard(
+                                            emoji: "🔊",
+                                            title: title,
+                                            subtitle: nil,
+                                            accentColor: FitnessRiderTheme.topBarGreenDark,
+                                            scale: scale
+                                        ) {
+                                            audioManager.playCustomSoundEffect(fileName: fileName)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        .padding(16)
+                    }
+                }
+                .frame(width: cardWidth)
+                .frame(maxHeight: maxCardHeight)
+                .background(FitnessRiderTheme.canvasWhite)
+                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(FitnessRiderTheme.cardBorder, lineWidth: 1))
+                .shadow(radius: 12)
+            }
+        }
+    }
+
+    private func soundboardPadCard(
+        emoji: String,
+        title: String,
+        subtitle: String?,
+        accentColor: Color,
+        scale: CGFloat,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Text(emoji)
+                    .font(.system(size: 20 * scale))
+                Text(title)
+                    .font(.system(size: 12 * scale, weight: .bold))
+                    .foregroundColor(FitnessRiderTheme.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.system(size: 10 * scale, weight: .semibold, design: .monospaced))
+                        .foregroundColor(accentColor)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .frame(minHeight: 68 * scale)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 8)
+            .background(accentColor.opacity(0.10))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(accentColor.opacity(0.6), lineWidth: 1))
+            .cornerRadius(12)
+        }
+        .buttonStyle(.plain)
     }
 
     private var liveClass: WorkoutClass {
@@ -469,6 +620,7 @@ public struct WorkoutHUDView: View {
             .onDisappear {
                 UIApplication.shared.isIdleTimerDisabled = false
                 audioManager.pause()
+                audioManager.stopAllSoundEffects()
             }
             .task {
                 await followStreamingPlayback()
@@ -491,6 +643,30 @@ public struct WorkoutHUDView: View {
             .overlay {
                 if isShowingRider3DViewPanel && canSendRider3DView {
                     rider3dViewPanel
+                }
+            }
+            .overlay(alignment: .top) {
+                if let bannerEffect = audioManager.lastTriggeredSoundEffect {
+                    HStack(spacing: 6) {
+                        Text(soundEffectEmoji(bannerEffect.effectId))
+                            .font(.system(size: 16 * scale))
+                        Text("播放中：\(soundEffectDisplayTitle(bannerEffect))")
+                            .font(.system(size: 14 * scale, weight: .bold))
+                            .foregroundColor(.white)
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 7)
+                    .background(FitnessRiderTheme.accentOrange)
+                    .clipShape(Capsule())
+                    .shadow(radius: 4)
+                    .padding(.top, 70)
+                    .allowsHitTesting(false)
+                }
+            }
+            .overlay {
+                if isShowingSoundboardPanel {
+                    liveSoundboardPanel(scale: scale)
                 }
             }
             .alert("無法開啟歌單連結", isPresented: $isShowingPlaylistOpenError) {
@@ -552,6 +728,23 @@ public struct WorkoutHUDView: View {
             Spacer()
 
             HStack(spacing: 12) {
+                Button {
+                    isShowingSoundboardPanel.toggle()
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "speaker.wave.2.fill")
+                            .font(.system(size: 14, weight: .bold))
+                        Text("音效")
+                            .font(.system(size: 14, weight: .bold))
+                    }
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(isShowingSoundboardPanel ? FitnessRiderTheme.accentOrange : Color.white.opacity(0.2))
+                    .clipShape(Capsule())
+                }
+                .accessibilityLabel("現場音效盤")
+
                 if rider3dEnabledInHud {
                     Button {
                         isShowingRider3DViewPanel = true
