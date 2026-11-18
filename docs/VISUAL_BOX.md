@@ -1,7 +1,9 @@
-# FitnessRider 沉浸式視覺盒（RPi + BLE Visual Box）開發規格書
+# FitnessRider 沉浸式視覺盒（FRView — RPi + BLE Visual Box）開發規格書
 
 *狀態：產品與技術規格定案（規劃階段）*  
 *更新日期：2026-11-18*
+*產品名稱：**FRView**（Powered by FitnessRider）*
+*目標輸出：4K (3840×2160) / 1080p 16:9 橫向 (Landscape) 教室電視／投影機顯示*
 
 ---
 
@@ -129,6 +131,15 @@
 1. **備註文字（`message` / `reminders`）**：預設全部推送顯示（未來可於編輯器或設定頁加「投影顯示」開關）。
 2. **無 Cue 段落**：預設由 App 端計算 Fallback（顯示預設姿勢／RPM 或僅保留 Zone + BPM，開工前確認偏好）。
 3. **頂部列資訊**：預設僅放進度條與剩餘時間（曲名與預估卡路里預設隱藏，避免畫面雜亂）。
+
+### 5.3 FRView 4K Landscape 視覺設計與 Google Stitch 原型
+* **Stitch Project ID**：`17628503168686774138`（`FRView — 4K Classroom Visual Display`）
+* **Design System Asset**：`assets/179592c178b44091bc370fb9551f86db`（`Obsidian Kinetic` — 深曜石 `#090D16`、電光草綠 `#99E300` / `#84BF09`、極光青 `#00E5FF`、Space Grotesk + JetBrains Mono 10 公尺遠距可讀排版）
+* **4K 16:9 Landscape 核心畫面**：
+  1. **課前預備／待機畫面（Standby & BLE Fast Pairing）**：Screen ID `2426207e10d4457eb03c4bafc6e2137e`
+     * 顯示 `FRView` 品牌識別、`BLE 藍牙待機中 • 等待連線` 狀態、`4K 60Hz` 標記、教室主機代號（如 `FR-BOX-A2`）、4 位數配對確認碼（`4829`）、掃描連線 QR Code、3 步驟教練連線引導，以及下方 4 張內建沉浸式場景預覽列。
+  2. **課堂進行中畫面（Active Workout Projection HUD）**：Screen ID `9f6bb12dd5fa4e1fa45f0629713c5c82`
+     * 第一人稱視角 4K 沉浸式動態賽道（中央 75%+ 全淨空），頂端極簡進度列（課程名稱、多段進度條、`Z4` 區間標籤、剩餘時間、已連線裝置）、左下角半透明毛玻璃主數據卡（`85 RPM` 圓環、段內倒數 `00:38`、`音樂節拍 132 BPM`、`視覺倍速 1.2x`、騎乘姿勢、握把把位、阻力等級，嚴格不含瓦特與心率），以及右下角 `5 秒後切換` 下一動作預告與教練提醒橫幅。
 
 ---
 
