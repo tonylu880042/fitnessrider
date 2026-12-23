@@ -107,6 +107,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 private val RATE_SWIPE_THRESHOLD_DP = 60.dp
 
@@ -1136,7 +1137,7 @@ fun WorkoutHUDScreen(
                             }
 
                             Text(
-                                text = "${(currentRate * 100).toInt()}%",
+                                text = "${(currentRate * 100).roundToInt()}%",
                                 fontSize = (28 * s).sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = FontFamily.Monospace,

@@ -883,5 +883,8 @@ U3 調大的基準值在客戶平板上反而被縮小。
   `onPlayerError` 以 non-fatal 回報（之前完全沒處理，播放器出錯會無聲且無紀錄）；
   HUD 播放中但播放器位置連續 3 秒不動（`isPlaybackStalled`）→ 每首最多一次 non-fatal「Audio position stalled」。
 - Crashlytics 在 debug 版也開著：Firebase 發給測試者的就是 debug 版，關掉就收不到。
+- **根因（2026-12-23 查明）：Media3 1.5.0 的 Sonic bug，已升級到 1.6.1，不要降回 1.6.0 以前。** 速率低於 100% 時每次改速，
+  `Sonic.queueEndOfStream()` 可能把剩餘輸出算成負數，`DefaultAudioSink` 永遠等不到清空完成，從此無聲。
+  用真實音樂跑 Sonic 原始碼：離開 98% 時 17.8%、離開 80% 時 2.2% 會中，加速為 0；1.6.0 全部為 0。不要改用「限制按鈕速度」來修。
 - iOS 補上時一併看：引擎沒有處理 `AVAudioEngineConfigurationChange`／音訊中斷，引擎停掉後 `jumpToSegment`／`seek`／`startCrossfade` 直接
   `playerNode.play()` 會丟 NSException 閃退，`play()` 以外都沒檢查 `audioEngine.isRunning`——這是目前最可疑的 iOS 根因。
