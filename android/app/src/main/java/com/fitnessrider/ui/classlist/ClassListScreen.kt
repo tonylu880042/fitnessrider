@@ -54,6 +54,7 @@ fun ClassListScreen(
     onEditClick: (WorkoutClass) -> Unit,
     onNewClassClick: () -> Unit,
     onSettingsClick: () -> Unit,
+    onDuplicateClick: (WorkoutClass) -> Unit,
     onShareClick: (WorkoutClass) -> Unit,
     onDeleteClick: (WorkoutClass) -> Unit
 ) {
@@ -73,6 +74,7 @@ fun ClassListScreen(
     var rider3dErrorMessage by remember { mutableStateOf<String?>(null) }
     var rider3dFailedStep by remember { mutableStateOf<String?>(null) }
 
+    var classPendingDelete by remember { mutableStateOf<WorkoutClass?>(null) }
     var stuckPrompt by remember { mutableStateOf<Rider3DStuckPrompt?>(null) }
     var isExitingStuckHost by remember { mutableStateOf(false) }
     var stuckExitFailed by remember { mutableStateOf(false) }
@@ -290,11 +292,35 @@ fun ClassListScreen(
                             }
                         },
                         onEditClick = { onEditClick(workoutClass) },
+                        onDuplicateClick = { onDuplicateClick(workoutClass) },
                         onShareClick = { onShareClick(workoutClass) },
-                        onDeleteClick = { onDeleteClick(workoutClass) }
+                        onDeleteClick = { classPendingDelete = workoutClass }
                     )
                 }
             }
+        }
+
+        classPendingDelete?.let { target ->
+            AlertDialog(
+                onDismissRequest = { classPendingDelete = null },
+                title = { Text("確認刪除課表", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary) },
+                text = {
+                    Text(
+                        "確定要刪除「${target.title}」嗎？此動作無法復原。",
+                        fontSize = 14.sp,
+                        color = TextSecondary
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        classPendingDelete = null
+                        onDeleteClick(target)
+                    }) { Text("刪除", color = AccentRed, fontWeight = FontWeight.Bold) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { classPendingDelete = null }) { Text("取消") }
+                }
+            )
         }
 
         stuckPrompt?.let { prompt ->
@@ -535,6 +561,7 @@ private fun ClassCard(
     workoutClass: WorkoutClass,
     onPlayClick: () -> Unit,
     onEditClick: () -> Unit,
+    onDuplicateClick: () -> Unit,
     onShareClick: () -> Unit,
     onDeleteClick: () -> Unit
 ) {
@@ -574,6 +601,9 @@ private fun ClassCard(
                 }
             }
 
+            IconButton(onClick = onDuplicateClick) {
+                Icon(Icons.Default.ContentCopy, contentDescription = "複製課表", tint = TextSecondary)
+            }
             IconButton(onClick = onShareClick) {
                 Icon(Icons.Default.Share, contentDescription = "分享課表包", tint = TextSecondary)
             }

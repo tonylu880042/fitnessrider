@@ -257,6 +257,16 @@ public struct ClassListView: View {
                 Spacer()
 
                 Button {
+                    duplicateClass(workoutClass)
+                } label: {
+                    Image(systemName: "doc.on.doc")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundColor(FitnessRiderTheme.textSecondary)
+                        .padding(8)
+                }
+                .accessibilityLabel("複製課表")
+
+                Button {
                     shareClassPackage(workoutClass)
                 } label: {
                     Image(systemName: "square.and.arrow.up")
@@ -603,6 +613,13 @@ public struct ClassListView: View {
                 }
             }
         }
+    }
+
+    private func duplicateClass(_ source: WorkoutClass) {
+        let copy = RiderClassArchiveService.duplicatedClass(source, existingTitles: classes.map(\.title))
+        ClassRepository.shared.saveClass(copy)
+        loadClasses()
+        selectedClassForEdit = copy
     }
 
     private func createNewClass() {

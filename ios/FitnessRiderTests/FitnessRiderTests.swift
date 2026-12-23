@@ -2665,4 +2665,55 @@ final class FitnessRiderTests: XCTestCase {
         let decodedLegacySegment = try JSONDecoder().decode(WorkoutSegment.self, from: Data(legacyJson.utf8))
         XCTAssertTrue(decodedLegacySegment.soundEffects.isEmpty)
     }
+
+    func testDuplicatedClassTitle() {
+        func title(_ source: String, _ existing: String...) -> String {
+            RiderClassArchiveService.duplicatedClassTitle(source, existingTitles: existing)
+        }
+        XCTAssertEqual(title("週一班", "週一班"), "週一班（複製）")
+        XCTAssertEqual(title("週一班", "週一班", "週一班（複製）"), "週一班（複製 2）")
+        XCTAssertEqual(title("週一班（複製）", "週一班（複製）", "週一班（複製 2）"), "週一班（複製 3）")
+        XCTAssertEqual(title("週一班（複製 2）", "週一班（複製 2）"), "週一班（複製）")
+    }
+
+    func testDuplicatedClassKeepsContentWithNewIds() throws {
+        let classId = UUID()
+        let segmentId = UUID()
+        let cue = WorkoutCue(segmentId: segmentId, offsetMs: 5_000, targetRpm: 90)
+        let effect = WorkoutSoundEffect(segmentId: segmentId, offsetMs: 8_000, effectId: SoundEffectLibrary.customEffectId, title: "歡呼", customFileName: "cheer.mp3")
+        let segment = WorkoutSegment(
+            id: segmentId, classId: classId, orderIndex: 0, title: "爬坡", musicFileName: "climb.mp3",
+            durationMs: 200_000, playbackRate: 0.96, cues: [cue], soundEffects: [effect]
+        )
+        let source = WorkoutClass(
+            id: classId, title: "週一班", createdAt: Date(timeIntervalSince1970: 0), segments: [segment],
+            streamingPlaylistUrl: "https://open.spotify.com/playlist/abc"
+        )
+        ClassRepository.shared.saveClass(source)
+        let copy = RiderClassArchiveService.duplicatedClass(source, existingTitles: ["週一班"])
+        ClassRepository.shared.saveClass(copy)
+        defer {
+            ClassRepository.shared.deleteClass(byId: source.id)
+            ClassRepository.shared.deleteClass(byId: copy.id)
+        }
+
+        let savedSource = try XCTUnwrap(ClassRepository.shared.fetchClass(byId: source.id))
+        let savedCopy = try XCTUnwrap(ClassRepository.shared.fetchClass(byId: copy.id))
+        XCTAssertEqual(savedSource.title, "週一班")
+        XCTAssertEqual(savedSource.segments.first?.cues.count, 1)
+        XCTAssertEqual(savedCopy.title, "週一班（複製）")
+        XCTAssertEqual(savedCopy.streamingPlaylistUrl, source.streamingPlaylistUrl)
+        XCTAssertGreaterThan(savedCopy.createdAt, savedSource.createdAt)
+
+        let copiedSegment = try XCTUnwrap(savedCopy.segments.first)
+        XCTAssertNotEqual(copiedSegment.id, segment.id)
+        XCTAssertEqual(copiedSegment.classId, savedCopy.id)
+        XCTAssertEqual(copiedSegment.title, "爬坡")
+        XCTAssertEqual(copiedSegment.musicFileName, "climb.mp3")
+        XCTAssertEqual(copiedSegment.playbackRate, 0.96, accuracy: 0.0001)
+        XCTAssertNotEqual(copiedSegment.cues.first?.id, cue.id)
+        XCTAssertEqual(copiedSegment.cues.first?.targetRpm, 90)
+        XCTAssertNotEqual(copiedSegment.soundEffects.first?.id, effect.id)
+        XCTAssertEqual(copiedSegment.soundEffects.first?.customFileName, "cheer.mp3")
+    }
 }

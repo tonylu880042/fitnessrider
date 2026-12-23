@@ -117,6 +117,14 @@ class MainActivity : ComponentActivity() {
                                 onSettingsClick = {
                                     currentScreen = ScreenState.SETTINGS
                                 },
+                                onDuplicateClick = { source ->
+                                    lifecycleScope.launch {
+                                        val copy = RiderClassArchiveService.duplicatedClass(source, classes.map { it.title })
+                                        repository.saveClass(copy)
+                                        activeClassForEditor = copy
+                                        currentScreen = ScreenState.EDITOR
+                                    }
+                                },
                                 onShareClick = {
                                     lifecycleScope.launch {
                                         val exported = withContext(Dispatchers.IO) { archiveService.exportRiderClass(it) }

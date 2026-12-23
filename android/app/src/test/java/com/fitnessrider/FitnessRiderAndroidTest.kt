@@ -2956,4 +2956,48 @@ class FitnessRiderAndroidTest {
         val legacyDecoded = RiderClassArchiveService.deserializeJsonToClass(legacyJson)
         assertTrue(legacyDecoded.segments[0].soundEffects.isEmpty())
     }
+
+    @Test
+    fun testDuplicatedClassTitle() {
+        fun title(source: String, vararg existing: String) =
+            RiderClassArchiveService.duplicatedClassTitle(source, existing.toList())
+        assertEquals("週一班（複製）", title("週一班", "週一班"))
+        assertEquals("週一班（複製 2）", title("週一班", "週一班", "週一班（複製）"))
+        assertEquals("週一班（複製 3）", title("週一班（複製）", "週一班（複製）", "週一班（複製 2）"))
+        assertEquals("週一班（複製）", title("週一班（複製 2）", "週一班（複製 2）"))
+    }
+
+    @Test
+    fun testDuplicatedClassKeepsContentWithNewIds() {
+        val cue = WorkoutCue(id = "cue", segmentId = "seg", offsetMs = 5_000, targetRpm = 90)
+        val effect = WorkoutSoundEffect(id = "sfx", segmentId = "seg", offsetMs = 8_000)
+        val segment = WorkoutSegment(
+            id = "seg", classId = "class", orderIndex = 0, title = "爬坡", musicFileName = "climb.mp3",
+            durationMs = 200_000, playbackRate = 0.96, cues = listOf(cue), soundEffects = listOf(effect)
+        )
+        val source = WorkoutClass(
+            id = "class", title = "週一班", createdAt = "2026-01-01T00:00:00Z", segments = listOf(segment),
+            streamingPlaylistUrl = "https://open.spotify.com/playlist/abc"
+        )
+
+        val copy = RiderClassArchiveService.duplicatedClass(source, listOf("週一班"))
+        val copiedSegment = copy.segments.single()
+
+        assertNotEquals(source.id, copy.id)
+        assertNotEquals(segment.id, copiedSegment.id)
+        assertNotEquals(cue.id, copiedSegment.cues.single().id)
+        assertNotEquals(effect.id, copiedSegment.soundEffects.single().id)
+        assertEquals("", copy.createdAt)
+        assertEquals("週一班（複製）", copy.title)
+        assertEquals(source.streamingPlaylistUrl, copy.streamingPlaylistUrl)
+        assertEquals(
+            segment.copy(
+                id = copiedSegment.id,
+                classId = copy.id,
+                cues = listOf(cue.copy(id = copiedSegment.cues.single().id, segmentId = copiedSegment.id)),
+                soundEffects = listOf(effect.copy(id = copiedSegment.soundEffects.single().id, segmentId = copiedSegment.id))
+            ),
+            copiedSegment
+        )
+    }
 }

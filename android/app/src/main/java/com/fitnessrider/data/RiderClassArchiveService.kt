@@ -153,6 +153,21 @@ class RiderClassArchiveService(private val context: Context) {
             zos.closeEntry()
         }
 
+        internal fun duplicatedClassTitle(title: String, existingTitles: Collection<String>): String {
+            val baseTitle = title.replace(Regex("（複製( \\d+)?）$"), "")
+            val firstCopy = "$baseTitle（複製）"
+            if (firstCopy !in existingTitles) return firstCopy
+            return generateSequence(2) { it + 1 }
+                .map { "$baseTitle（複製 $it）" }
+                .first { it !in existingTitles }
+        }
+
+        fun duplicatedClass(source: WorkoutClass, existingTitles: Collection<String>): WorkoutClass =
+            regenerateIds(source).copy(
+                title = duplicatedClassTitle(source.title, existingTitles),
+                createdAt = ""
+            )
+
         internal fun regenerateIds(wc: WorkoutClass): WorkoutClass {
             val newClassId = UUID.randomUUID().toString()
             val newSegments = wc.segments.map { seg ->

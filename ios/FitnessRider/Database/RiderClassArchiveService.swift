@@ -92,6 +92,24 @@ public final class RiderClassArchiveService: Sendable {
         return workoutClass
     }
 
+    static func duplicatedClassTitle(_ title: String, existingTitles: [String]) -> String {
+        let baseTitle = title.replacingOccurrences(of: "（複製( [0-9]+)?）$", with: "", options: .regularExpression)
+        let firstCopy = "\(baseTitle)（複製）"
+        guard existingTitles.contains(firstCopy) else { return firstCopy }
+        var number = 2
+        while existingTitles.contains("\(baseTitle)（複製 \(number)）") {
+            number += 1
+        }
+        return "\(baseTitle)（複製 \(number)）"
+    }
+
+    static func duplicatedClass(_ source: WorkoutClass, existingTitles: [String]) -> WorkoutClass {
+        var copy = regenerateIds(for: source)
+        copy.title = duplicatedClassTitle(source.title, existingTitles: existingTitles)
+        copy.createdAt = Date()
+        return copy
+    }
+
     static func regenerateIds(for workoutClass: WorkoutClass) -> WorkoutClass {
         let newClassId = UUID()
         let newSegments = workoutClass.segments.map { seg -> WorkoutSegment in
